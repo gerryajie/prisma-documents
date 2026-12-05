@@ -60,7 +60,7 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 
 ## Final: finalisation (Product Owner, 2026-12-05: "dikerjakan di finalisasi akhir")
 - [x] F.1 Fix the add-user role-select reset (DMS-D-009) in CRM, Inventory, Procurement, Projects and HR (commit, push, deploy per app): CRM 4dc9161, Inventory d1df486, Procurement 1a4c8bd, Projects 4d37a3a, HR 7333ec0
-- [ ] F.2 Product Owner confirms the Terbatas rule (DMS-D-011: Terbatas = at least Kontribusi on the folder) or gives another one
+- [x] F.2 Product Owner confirms the Terbatas rule (DMS-D-011: Terbatas = at least Kontribusi on the folder) or gives another one: confirmed unchanged 2026-12-06
 
 ## D12: Deploy (approved by the Product Owner 2026-12-06)
 - [x] D12.1 Vercel project `prisma-documents`, Neon database, private Blob store, production env (Sensitive), one-shot demo seed

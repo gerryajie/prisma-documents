@@ -727,6 +727,22 @@ const messages: Messages = {
   "Kode pendaftaran wajib diisi.": "Registration code is required.",
   "Terlalu banyak percobaan. Coba lagi dalam 15 menit.": "Too many attempts. Try again in 15 minutes.",
   "Kode pendaftaran salah.": "Wrong registration code.",
+  "Pengguna baru ditambahkan oleh pemilik organisasi di Akun PCN dan muncul di sini setelah masuk pertama kali.": "New users are added by the organization owner in the PCN Account and appear here after their first sign-in.",
+  "Kelola di Akun PCN": "Manage in PCN Account",
+  "Masuk dengan Akun PCN belum dikonfigurasi di server ini. Hubungi administrator.": "Sign-in with PCN Account is not configured on this server. Contact your administrator.",
+  "Akun PCN sedang tidak bisa dihubungi. Coba lagi beberapa saat lagi.": "PCN Account cannot be reached right now. Please try again shortly.",
+  "Sesi masuk kedaluwarsa atau tidak cocok. Silakan coba lagi.": "The sign-in session expired or did not match. Please try again.",
+  "Masuk dengan Akun PCN dibatalkan atau ditolak.": "Sign-in with PCN Account was cancelled or denied.",
+  "Organisasi Anda tidak terdaftar di server ini.": "Your organization is not registered on this server.",
+  "Email Anda sudah dipakai pengguna lain di server ini. Hubungi administrator.": "Your email is already used by another user on this server. Contact your administrator.",
+  "Akun Anda di aplikasi ini dinonaktifkan. Hubungi pemilik organisasi Anda.": "Your account in this app has been deactivated. Contact your organization owner.",
+  "Server ini tidak memakai Akun PCN.": "This server does not use PCN Account.",
+  "Masuk ke Prisma Documents dengan Akun PCN Anda.": "Sign in to Prisma Documents with your PCN Account.",
+  "Masuk dengan Akun PCN": "Sign in with PCN Account",
+  "Daftar di PCN": "Register at PCN",
+  "Akun PCN": "PCN Account",
+  "Server ini memakai Akun PCN. Masuk dengan Akun PCN.": "This server uses PCN Account. Sign in with PCN Account.",
+  "Pengguna dan password dikelola di Akun PCN.": "Users and passwords are managed in PCN Account.",
 };
 
 export default messages;

@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { getDb } from '@/db/client';
 import { resolveSession, type SessionUser } from './service';
+import { authMode, ssoSettings } from './sso-config';
+import { ssoSessionStillValid } from './sso-service';
 
 export const SESSION_COOKIE = 'dms_session';
 
@@ -14,7 +16,12 @@ export const SESSION_COOKIE = 'dms_session';
 export const getSession = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  return resolveSession(getDb(), token);
+  const db = getDb();
+  const session = await resolveSession(db, token);
+  if (!session || authMode() !== 'sso') return session;
+  // PRS-ARC-003 §2.3: an SSO server keeps only PCN-linked sessions, re-checked with PCN at least every 5 minutes.
+  const settings = ssoSettings();
+  return settings && (await ssoSessionStillValid(db, token, session, settings)) ? session : null;
 });
 
 export type TenantContext = Pick<SessionUser, 'tenantId' | 'userId' | 'role'>;

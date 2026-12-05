@@ -727,6 +727,22 @@ const messages: Messages = {
   "Kode pendaftaran wajib diisi.": "请输入注册码。",
   "Terlalu banyak percobaan. Coba lagi dalam 15 menit.": "尝试次数过多。请在 15 分钟后重试。",
   "Kode pendaftaran salah.": "注册码错误。",
+  "Pengguna baru ditambahkan oleh pemilik organisasi di Akun PCN dan muncul di sini setelah masuk pertama kali.": "新用户由组织所有者在 PCN 账户中添加，首次登录后显示在此处。",
+  "Kelola di Akun PCN": "在 PCN 账户中管理",
+  "Masuk dengan Akun PCN belum dikonfigurasi di server ini. Hubungi administrator.": "此服务器尚未配置 PCN 账户登录。请联系管理员。",
+  "Akun PCN sedang tidak bisa dihubungi. Coba lagi beberapa saat lagi.": "暂时无法连接 PCN 账户。请稍后再试。",
+  "Sesi masuk kedaluwarsa atau tidak cocok. Silakan coba lagi.": "登录会话已过期或不匹配。请重试。",
+  "Masuk dengan Akun PCN dibatalkan atau ditolak.": "PCN 账户登录已取消或被拒绝。",
+  "Organisasi Anda tidak terdaftar di server ini.": "您的组织未在此服务器上注册。",
+  "Email Anda sudah dipakai pengguna lain di server ini. Hubungi administrator.": "您的邮箱已被此服务器上的其他用户使用。请联系管理员。",
+  "Akun Anda di aplikasi ini dinonaktifkan. Hubungi pemilik organisasi Anda.": "您在此应用中的账户已被停用。请联系您的组织所有者。",
+  "Server ini tidak memakai Akun PCN.": "此服务器不使用 PCN 账户。",
+  "Masuk ke Prisma Documents dengan Akun PCN Anda.": "使用您的 PCN 账户登录 Prisma Documents。",
+  "Masuk dengan Akun PCN": "使用 PCN 账户登录",
+  "Daftar di PCN": "在 PCN 注册",
+  "Akun PCN": "PCN 账户",
+  "Server ini memakai Akun PCN. Masuk dengan Akun PCN.": "此服务器使用 PCN 账户。请使用 PCN 账户登录。",
+  "Pengguna dan password dikelola di Akun PCN.": "用户和密码在 PCN 账户中管理。",
 };
 
 export default messages;

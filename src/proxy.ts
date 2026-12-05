@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC = ['/login', '/register'];
+/** /auth = sign-in with Akun PCN (start and callback; PRS-ARC-003). */
+const PUBLIC = ['/login', '/register', '/auth'];
 
 /**
  * Cheap edge gate: requests without a session cookie go to /login. Real validation (expiry, inactive users,

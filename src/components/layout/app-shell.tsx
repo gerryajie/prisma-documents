@@ -97,8 +97,10 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
 }
 
-export function AppShell({ user, tenantName, logoutAction, badges = {}, headerExtra, children }: {
+export function AppShell({ user, tenantName, logoutAction, badges = {}, headerExtra, pcnAccountUrl, children }: {
   user: ShellUser; tenantName: string; logoutAction: () => Promise<void>; badges?: Record<string, number>;
+  /** Akun PCN mode: the account portal at PCN replaces "change password" (the password lives there). */
+  pcnAccountUrl?: string;
   /** Extra header controls before the language switcher (e.g. the notification bell). */
   headerExtra?: React.ReactNode; children: React.ReactNode;
 }) {
@@ -144,7 +146,9 @@ export function AppShell({ user, tenantName, logoutAction, badges = {}, headerEx
                 <DropdownMenuContent>
                   <DropdownMenuLabel><span className="block font-medium text-foreground">{user.name}</span>{user.email}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild><Link href="/change-password"><KeyRound /> {t('Ganti password')}</Link></DropdownMenuItem>
+                  {pcnAccountUrl
+                    ? <DropdownMenuItem asChild><a href={pcnAccountUrl}><KeyRound /> {t('Akun PCN')}</a></DropdownMenuItem>
+                    : <DropdownMenuItem asChild><Link href="/change-password"><KeyRound /> {t('Ganti password')}</Link></DropdownMenuItem>}
                   <DropdownMenuItem danger onSelect={() => { void logoutAction(); }}><LogOut /> {t('Keluar')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

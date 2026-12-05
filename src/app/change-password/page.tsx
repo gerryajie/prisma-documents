@@ -4,12 +4,16 @@ import { Card } from '@/components/ui/display';
 import { getT, pageTitle } from '@/i18n/server';
 import { requireSession } from '@/modules/auth/context';
 import { ChangePasswordForm } from '@/modules/auth/forms';
+import { authMode, pcnLinks } from '@/modules/auth/sso-config';
+import { redirect } from 'next/navigation';
 
 export const generateMetadata = pageTitle('Ganti password');
 
 /** Standalone page: mandatory on first login (CRM-FR-002), also reachable from the user menu. */
 export default async function ChangePasswordPage() {
   const session = await requireSession();
+  // Akun PCN: the password lives at PCN.
+  if (authMode() === 'sso') redirect(pcnLinks()?.password ?? '/dashboard');
   const t = await getT();
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">

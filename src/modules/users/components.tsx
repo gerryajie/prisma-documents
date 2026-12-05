@@ -85,8 +85,10 @@ export function AddUserButton({ roles, departments }: { roles: AssignableRole[];
 type Pending = { kind: 'deactivate' | 'reset' } | { kind: 'password'; password: string } | null;
 
 /** Per-user actions: change role, reset password, deactivate/reactivate. Rendered only for users the actor may manage. */
-export function UserRowActions({ user, roles, departments }: {
+export function UserRowActions({ user, roles, departments, canResetPassword = true }: {
   user: { id: string; name: string; role: Role; isActive: boolean; departmentId: string | null }; roles: AssignableRole[]; departments: DepartmentOption[];
+  /** False with Akun PCN: passwords are managed at PCN. */
+  canResetPassword?: boolean;
 }) {
   const { toast } = useToast();
   const [busy, start] = useTransition();
@@ -134,7 +136,7 @@ export function UserRowActions({ user, roles, departments }: {
               )}
             </>}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setDialog({ kind: 'reset' })}><KeyRound /> {t('Reset password')}</DropdownMenuItem>
+            {canResetPassword && <DropdownMenuItem onSelect={() => setDialog({ kind: 'reset' })}><KeyRound /> {t('Reset password')}</DropdownMenuItem>}
             <DropdownMenuItem danger onSelect={() => setDialog({ kind: 'deactivate' })}><UserX /> {t('Nonaktifkan')}</DropdownMenuItem>
           </> : (
             <DropdownMenuItem onSelect={() => start(async () => report(await setActiveAction(user.id, true), t('{name} diaktifkan kembali', { name: user.name })))}><UserCheck /> {t('Aktifkan kembali')}</DropdownMenuItem>

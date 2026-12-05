@@ -1,10 +1,12 @@
-import { ShieldAlert } from 'lucide-react';
+import { ExternalLink, ShieldAlert } from 'lucide-react';
 import { ROLE_LABEL } from '@/components/layout/nav';
+import { buttonVariants } from '@/components/ui/button';
 import { Badge, Card, EmptyState, PageHeader } from '@/components/ui/display';
 import { Select } from '@/components/ui/form';
 import { ListToolbar } from '@/components/ui/page-parts';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { requireTenantContext } from '@/modules/auth/context';
+import { authMode, pcnLinks } from '@/modules/auth/sso-config';
 import { getT, pageTitle } from '@/i18n/server';
 import type { Translator } from '@/i18n/translate';
 import { canManageUsers, type Role } from '@/modules/shared/policy';
@@ -38,10 +40,18 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const [rows, departments, all] = await Promise.all([usersRepo().list(ctx, params), usersRepo().departmentOptions(ctx), params.department ? usersRepo().list(ctx) : null]);
   const roles = grantableRoles(ctx);
   const active = (all ?? rows).filter((r) => r.isActive).length;
+  const sso = authMode() === 'sso';
+  const pcn = sso ? pcnLinks() : null;
 
   return (
     <>
-      <PageHeader title={t('Pengguna')} description={t('{n} pengguna aktif di organisasi Anda.', { n: active })} actions={<AddUserButton roles={roles} departments={departments} />} />
+      {/* Akun PCN: people are added (and their passwords managed) at PCN by the organisation's owner; they appear here
+          on their first sign-in. Roles, departments and deactivation stay this app's decisions. */}
+      <PageHeader title={t('Pengguna')}
+        description={sso ? `${t('{n} pengguna aktif di organisasi Anda.', { n: active })} ${t('Pengguna baru ditambahkan oleh pemilik organisasi di Akun PCN dan muncul di sini setelah masuk pertama kali.')}` : t('{n} pengguna aktif di organisasi Anda.', { n: active })}
+        actions={sso
+          ? (pcn && <a href={`${pcn.portal}/pengguna`} className={buttonVariants({ variant: 'outline' })}><ExternalLink /> {t('Kelola di Akun PCN')}</a>)
+          : <AddUserButton roles={roles} departments={departments} />} />
       <Card>
         {departments.length > 0 && (
           <ListToolbar basePath="/settings/users" placeholder="" filtered={Boolean(params.department)} hideSearch>
@@ -68,7 +78,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <TD className="hidden sm:table-cell">{status(t, u)}</TD>
                 <TD className="hidden whitespace-nowrap text-muted md:table-cell">{u.lastLoginAt ? dateTime.format(u.lastLoginAt) : t('Belum pernah')}</TD>
                 <TD className="text-right">
-                  {canManageTarget(ctx, u) && <UserRowActions user={{ id: u.id, name: u.name, role: u.role, isActive: u.isActive, departmentId: u.departmentId }} roles={roles} departments={departments} />}
+                  {canManageTarget(ctx, u) && <UserRowActions user={{ id: u.id, name: u.name, role: u.role, isActive: u.isActive, departmentId: u.departmentId }} roles={roles} departments={departments} canResetPassword={!sso} />}
                 </TD>
               </TR>
             ))}

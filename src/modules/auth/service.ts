@@ -31,6 +31,8 @@ export class AuthError extends Error {
 export interface SessionUser {
   userId: string; tenantId: string; tenantName: string; name: string; email: string;
   role: 'owner' | 'admin' | 'manager' | 'staff'; mustChangePassword: boolean;
+  /** Akun PCN link (PRS-ARC-003); null for local accounts. */
+  pcnAccountId: string | null; pcnTenantId: string | null; ssoCheckedAt: Date | null;
 }
 
 /** CRM-FR-001: creates the organization (tenant) and its owner in one transaction. */
@@ -107,6 +109,7 @@ export async function resolveSession(db: Database, token: string, now = new Date
   const [row] = await db.select({
     userId: users.id, tenantId: users.tenantId, tenantName: tenants.name, name: users.name, email: users.email,
     role: users.role, mustChangePassword: users.mustChangePassword, isActive: users.isActive,
+    pcnAccountId: users.pcnAccountId, pcnTenantId: tenants.pcnTenantId, ssoCheckedAt: sessions.ssoCheckedAt,
     sessionTenant: sessions.tenantId, expiresAt: sessions.expiresAt,
   }).from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))

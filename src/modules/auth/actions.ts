@@ -10,6 +10,8 @@ import { msg } from '@/i18n/translate';
 import { onTenantCreated } from '@/lib/ai-gateway-hooks';
 import { issuesToFieldErrors } from '@/modules/shared/form-state';
 import { SESSION_COOKIE, requireSession } from './context';
+import { appOrigin, pcnLogoutUrl } from './sso';
+import { authMode } from './sso-config';
 import { AuthError, authenticate, changePassword, createSession, deleteSession, registerOrganization } from './service';
 
 export interface FormState { error?: string; fieldErrors?: Record<string, string>; values?: Record<string, string> }
@@ -35,6 +37,8 @@ async function fieldErrors(error: z.ZodError, values?: Record<string, string>): 
   return { fieldErrors: await issuesToFieldErrors(error), values };
 }
 const tr = async (message: string) => (await getT())(message);
+/** PRS-ARC-003: on an SSO server people, passwords and organisations are managed at Akun PCN. */
+const SSO_ONLY = msg('Server ini memakai Akun PCN. Masuk dengan Akun PCN.');
 
 async function startSession(userId: string, tenantId: string) {
   const { token, expiresAt } = await createSession(getDb(), userId, tenantId);
@@ -45,6 +49,7 @@ async function startSession(userId: string, tenantId: string) {
 
 export async function registerAction(_: FormState, form: FormData): Promise<FormState> {
   const values = keep(form, ['organization', 'name', 'email']);
+  if (authMode() === 'sso') return { error: await tr(SSO_ONLY), values };
   const parsed = registerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return fieldErrors(parsed.error, values);
   try {
@@ -64,6 +69,7 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
 
 export async function loginAction(_: FormState, form: FormData): Promise<FormState> {
   const values = keep(form, ['email']);
+  if (authMode() === 'sso') return { error: await tr(SSO_ONLY), values };
   const parsed = loginSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return fieldErrors(parsed.error, values);
   try {
@@ -81,11 +87,14 @@ export async function logoutAction(): Promise<void> {
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) await deleteSession(getDb(), token);
   jar.delete(SESSION_COOKIE);
-  redirect('/login');
+  // SSO: also end the Akun PCN session, so the next sign-in asks for the password again.
+  const pcn = authMode() === 'sso' ? pcnLogoutUrl(await appOrigin()) : null;
+  redirect(pcn ?? '/login');
 }
 
 export async function changePasswordAction(_: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
+  if (authMode() === 'sso') return { error: await tr(SSO_ONLY) };
   const parsed = changeSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return fieldErrors(parsed.error);
   try {

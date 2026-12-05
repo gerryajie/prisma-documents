@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { getDb, type Database } from '@/db/client';
 import { documentGrants, documents, folderGrants, folders, users } from '@/db/schema';
 import { msg } from '@/i18n/translate';
@@ -58,11 +58,13 @@ export function visibleDocumentsSql(scope: AccessScope): SQL {
   const ids = (min: Level) => [...scope.levels].filter(([, l]) => atLeast(l, min)).map(([id]) => id);
   const view = ids('view'), contribute = ids('contribute');
   const me = scope.principal.userId;
+  const effective = isNotNull(documents.currentVersionId);
+  const inContribute = contribute.length ? inArray(documents.folderId, contribute) : sql`false`;
   const parts: SQL[] = [
     eq(documents.ownerId, me),
-    sql`exists (select 1 from ${documentGrants} g where g.tenant_id = ${documents.tenantId} and g.document_id = ${documents.id} and g.user_id = ${me})`,
+    and(sql`exists (select 1 from ${documentGrants} g where g.tenant_id = ${documents.tenantId} and g.document_id = ${documents.id} and g.user_id = ${me})`, or(effective, inContribute))!,
   ];
-  if (view.length) parts.push(and(eq(documents.confidentiality, 'internal'), inArray(documents.folderId, view))!);
-  if (contribute.length) parts.push(and(eq(documents.confidentiality, 'restricted'), inArray(documents.folderId, contribute))!);
+  if (contribute.length) parts.push(and(ne(documents.confidentiality, 'confidential'), inContribute)!);
+  if (view.length) parts.push(and(eq(documents.confidentiality, 'internal'), inArray(documents.folderId, view), effective)!);
   return or(...parts)!;
 }

@@ -1,4 +1,4 @@
-import { ChevronRight, Files, Folder, Lock, ShieldCheck } from 'lucide-react';
+import { ChevronRight, Files, Folder, Lock, ShieldCheck, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState } from '@/components/ui/display';
@@ -7,12 +7,18 @@ import { getT } from '@/i18n/server';
 import { requireTenantContext } from '@/modules/auth/context';
 import { AddGrantButton, DeleteFolderButton, EditFolderButton, GrantRowActions, MoveFolderButton, NewFolderButton } from '@/modules/folders/components';
 import { foldersRepo } from '@/modules/folders/repository';
+import { documentsRepo } from '@/modules/documents/repository';
+import { CONFIDENTIALITY_LABEL, STATUS_LABEL, type DocumentStatus } from '@/modules/documents/schema';
+import { categoryLabel } from '@/modules/org/defaults';
+import { Button } from '@/components/ui/button';
+import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { LEVEL_LABEL, MAX_DEPTH } from '@/modules/folders/schema';
 import { FolderTree } from '@/modules/folders/tree';
 import { NotFoundError } from '@/modules/shared/policy';
 import type { Level } from '@/modules/access/policy';
 
 const LEVEL_TONE: Record<Level, 'neutral' | 'cyan' | 'brand'> = { view: 'neutral', contribute: 'cyan', manage: 'brand' };
+const DOC_TONE: Record<DocumentStatus, 'neutral' | 'cyan' | 'success' | 'warning'> = { draft: 'neutral', in_review: 'cyan', effective: 'success', rejected: 'warning' };
 
 async function load(id: string) {
   const ctx = await requireTenantContext();
@@ -31,7 +37,10 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
   const t = await getT();
   const repo = foldersRepo();
   const manage = folder.level === 'manage';
-  const [nodes, grants, options] = await Promise.all([repo.tree(ctx), manage ? repo.grants(ctx, folder.id) : null, manage ? repo.principalOptions(ctx) : null]);
+  const [nodes, grants, options, docs] = await Promise.all([repo.tree(ctx), manage ? repo.grants(ctx, folder.id) : null, manage ? repo.principalOptions(ctx) : null,
+    documentsRepo().listInFolder(ctx, folder.id)]);
+  const canUpload = folder.level !== 'view';
+  const date = new Intl.DateTimeFormat(t.intl, { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
 
   // Department choices: owner/admin pick any department; a manager only their own (DMS-D-010).
   const departments = options ? (folder.canChangeDepartment ? options.departments : options.departments.filter((d) => d.id === folder.myDepartmentId)) : [];
@@ -81,8 +90,24 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
             )}
           </Card>
           <Card>
-            <CardHeader><CardTitle>{t('Dokumen')}</CardTitle></CardHeader>
-            <EmptyState icon={Files} title={t('Belum ada dokumen di folder ini')} />
+            <CardHeader className="flex flex-row items-center justify-between gap-4"><CardTitle>{t('Dokumen')}</CardTitle>
+              {canUpload && <Button asChild><Link href={`/documents/new?folder=${folder.id}`}><Upload /> {t('Unggah dokumen')}</Link></Button>}</CardHeader>
+            {docs.length === 0 ? <EmptyState icon={Files} title={t('Belum ada dokumen di folder ini')} /> : (
+              <Table>
+                <THead><tr><TH>{t('Dokumen')}</TH><TH className="hidden md:table-cell">{t('Kategori')}</TH><TH>{t('Status')}</TH><TH className="hidden lg:table-cell">{t('Diperbarui')}</TH></tr></THead>
+                <TBody>
+                  {docs.map((d) => (
+                    <TR key={d.id} data-testid="document-row">
+                      <TD><Link href={`/documents/${d.id}`} className="font-medium hover:text-primary">{d.title}</Link>
+                        <p className="text-xs text-muted">{d.number}{d.confidentiality !== 'internal' ? ` · ${t(CONFIDENTIALITY_LABEL[d.confidentiality])}` : ''}</p></TD>
+                      <TD className="hidden text-muted md:table-cell">{categoryLabel(t, d.categoryName)}</TD>
+                      <TD><Badge tone={DOC_TONE[d.status]}>{t(STATUS_LABEL[d.status])}</Badge></TD>
+                      <TD className="hidden whitespace-nowrap text-muted lg:table-cell">{date.format(d.updatedAt)}</TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            )}
           </Card>
           {grants && options && (
             <Card data-testid="folder-access">

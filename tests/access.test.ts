@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { auditEvents, categories, departments, documentGrants, documents, folderGrants, folders, users } from '@/db/schema';
-import { documentLevel, folderLevels, visibleParent, type Confidentiality, type FolderGrant, type FolderNode, type Level, type Principal } from '@/modules/access/policy';
+import { auditEvents, categories, departments, documentGrants, documentVersions, documents, folderGrants, folders, users } from '@/db/schema';
+import { documentLevel, folderLevels, versionVisible, visibleParent, type Confidentiality, type FolderGrant, type FolderNode, type Level, type Principal } from '@/modules/access/policy';
 import { accessRepo, visibleDocumentsSql } from '@/modules/access/repository';
 import { foldersRepo } from '@/modules/folders/repository';
 import { DomainError, ForbiddenError, NotFoundError, type TenantContext } from '@/modules/shared/policy';
@@ -39,7 +39,7 @@ describe('access policy (DMS-FR-012, DMS-D-010)', () => {
     expect(levels(who('staff', 'GDG'), [{ folderId: 'A1', departmentId: 'GDG', userId: null, level: 'view' }]).A11).toBe('contribute');
   });
   it('documents: Internal follows the folder, Terbatas needs Kontribusi, Rahasia only owner/admin, document owner and appointees', () => {
-    const doc = (confidentiality: Confidentiality, ownerId = 'x') => ({ confidentiality, ownerId });
+    const doc = (confidentiality: Confidentiality, ownerId = 'x', currentVersionId: string | null = 'v1') => ({ confidentiality, ownerId, currentVersionId });
     const p = who('staff', 'GDG');
     const cases: [Level | null, Confidentiality, boolean, Level | null][] = [
       ['view', 'internal', false, 'view'], [null, 'internal', false, null],
@@ -48,6 +48,15 @@ describe('access policy (DMS-FR-012, DMS-D-010)', () => {
     ];
     for (const [folder, c, appointed, expected] of cases) expect(documentLevel(p, folder, doc(c), appointed), `${folder}/${c}/${appointed}`).toBe(expected);
     expect(documentLevel(p, null, doc('confidential', 'u'), false)).toBe('view'); // own document
+    // Draft-only documents: Kontribusi+ and the owner; readers and appointees wait for the first effective version.
+    expect(documentLevel(p, 'view', doc('internal', 'x', null), false)).toBeNull();
+    expect(documentLevel(p, 'view', doc('confidential', 'x', null), true)).toBeNull();
+    expect(documentLevel(p, 'contribute', doc('internal', 'x', null), false)).toBe('contribute');
+    expect(documentLevel(p, null, doc('internal', 'u', null), false)).toBe('view');
+    expect(versionVisible('view', { status: 'draft', uploadedBy: 'x' }, 'u')).toBe(false);
+    expect(versionVisible('view', { status: 'draft', uploadedBy: 'u' }, 'u')).toBe(true);
+    expect(versionVisible('view', { status: 'superseded', uploadedBy: 'x' }, 'u')).toBe(true);
+    expect(versionVisible('contribute', { status: 'rejected', uploadedBy: 'x' }, 'u')).toBe(true);
     expect(documentLevel(who('admin'), null, doc('confidential'), false)).toBe('manage');
   });
   it('a folder under a hidden parent is shown as a root', () => {
@@ -151,17 +160,24 @@ describe.skipIf(!hasTestDb)('folders and access in the database', () => {
     await repo().setGrant(s.admin, keuangan.id, { principal: `department:${s.gdg.id}`, level: 'view' });
     const [cat] = await testDb().insert(categories).values({ tenantId: s.a.tenant.id, code: 'SOP', name: 'SOP' }).returning();
     let n = 0;
-    const docs: { id: string; folderId: string; confidentiality: Confidentiality; ownerId: string }[] = [];
-    for (const folderId of [gudang.id, keuangan.id]) for (const confidentiality of ['internal', 'restricted', 'confidential'] as const) for (const ownerId of [s.admin.userId, s.staffGdg.userId]) {
+    const docs: { id: string; folderId: string; confidentiality: Confidentiality; ownerId: string; currentVersionId: string | null }[] = [];
+    for (const folderId of [gudang.id, keuangan.id]) for (const confidentiality of ['internal', 'restricted', 'confidential'] as const) for (const ownerId of [s.admin.userId, s.staffGdg.userId]) for (const effective of [true, false]) {
       const [d] = await testDb().insert(documents).values({ tenantId: s.a.tenant.id, number: `SOP-2026-${String(++n).padStart(4, '0')}`, title: 'x', categoryId: cat!.id, folderId, ownerId, confidentiality, createdBy: ownerId }).returning();
-      docs.push({ id: d!.id, folderId, confidentiality, ownerId });
+      let currentVersionId: string | null = null;
+      if (effective) {
+        const [v] = await testDb().insert(documentVersions).values({ tenantId: s.a.tenant.id, documentId: d!.id, versionNo: 1, storageKey: `${s.a.tenant.id}/${d!.id}/v1`, fileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 1, sha256: 'a'.repeat(64), uploadedBy: ownerId, status: 'approved', decidedBy: ownerId === s.admin.userId ? s.owner.userId : s.admin.userId, decidedAt: new Date() }).returning();
+        await testDb().update(documents).set({ currentVersionId: v!.id }).where(eq(documents.id, d!.id));
+        currentVersionId = v!.id;
+      }
+      docs.push({ id: d!.id, folderId, confidentiality, ownerId, currentVersionId });
     }
-    const appointedDoc = docs.find((d) => d.folderId === keuangan.id && d.confidentiality === 'confidential' && d.ownerId === s.admin.userId)!;
-    await testDb().insert(documentGrants).values({ tenantId: s.a.tenant.id, documentId: appointedDoc.id, userId: s.mgrGdg.userId });
+    const appointed = docs.filter((d) => d.folderId === keuangan.id && d.confidentiality === 'confidential' && d.ownerId === s.admin.userId);
+    expect(appointed).toHaveLength(2); // one effective, one draft-only
+    await testDb().insert(documentGrants).values(appointed.map((d) => ({ tenantId: s.a.tenant.id, documentId: d.id, userId: s.mgrGdg.userId })));
     for (const ctx of [s.owner, s.mgrGdg, s.staffGdg, s.staffKeu, s.mgrKeu]) {
       const scope = await accessRepo(testDb()).scope(ctx);
       const rows = await testDb().select({ id: documents.id }).from(documents).where(and(eq(documents.tenantId, s.a.tenant.id), visibleDocumentsSql(scope)));
-      const expected = docs.filter((d) => documentLevel(scope.principal, scope.level(d.folderId), d, ctx.userId === s.mgrGdg.userId && d.id === appointedDoc.id) !== null).map((d) => d.id).sort();
+      const expected = docs.filter((d) => documentLevel(scope.principal, scope.level(d.folderId), d, ctx.userId === s.mgrGdg.userId && appointed.some((x) => x.id === d.id)) !== null).map((d) => d.id).sort();
       expect(rows.map((r) => r.id).sort(), ctx.role).toEqual(expected);
     }
     // Spot checks: Gudang staff see Keuangan internal (view grant) but not its restricted documents.

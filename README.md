@@ -22,6 +22,8 @@ DATABASE_URL=<TEST_DATABASE_URL> pnpm db:migrate   # the local *_test database
 pnpm dev -p 3111                  # http://localhost:3111
 ```
 
+Files: without `BLOB_READ_WRITE_TOKEN` uploads are stored in `.storage/` (gitignored; `LOCAL_STORAGE_DIR` to change it). Production uses the private Blob store; on Vercel the local driver refuses to run.
+
 Local ports used across the Prisma apps: CRM and Inventory 3107, Procurement 3108, Projects 3109, HR 3110, Documents 3111, mock AI Gateway 3199.
 
 ## Quality gates
@@ -35,8 +37,8 @@ Integration tests run against the local `*_test` database only; the E2E creates 
 - Tenant context comes only from the server-side session; every repository query filters by `tenant_id`, and composite foreign keys `(tenant_id, id)` enforce isolation in the database. A file's storage key must start with its tenant id (database check, DMS-NFR-001).
 - Sessions: random token in an httpOnly, SameSite=Lax cookie `dms_session` (Secure in production); only its SHA-256 hash is stored. Login is rate-limited per email.
 - Roles (`owner`, `admin` = document admin, `manager` = department head and reviewer, `staff`) are checked server-side, not only by hiding navigation. From D2 one access-policy function (folder grants, document grants, confidentiality, role) decides every list, search, preview, download and AI call (DMS-NFR-003).
-- Files live in a private Vercel Blob store and are served only through short-lived links created after the access check; every preview and download is audited. Confidential documents are never sent to the AI (DMS-Q-001).
-- Security headers include a Content-Security-Policy, `X-Frame-Options: DENY` and `nosniff`. No secret is exposed to client code.
+- Files live in a private Vercel Blob store. The browser uploads straight to a presigned link for one server-issued key; the server then checks the content type, size and quota before anything is saved (DMS-D-012). Files are served only through `/api/files/<version>`, which checks access, audits the preview or download and redirects to a 5-minute link. Confidential documents are never sent to the AI (DMS-Q-001).
+- Security headers include a Content-Security-Policy, `X-Frame-Options: DENY` and `nosniff` (`/api/files` uses `SAMEORIGIN` so the preview can be framed by the app). No secret is exposed to client code.
 
 ## Deployment (Vercel + Neon + Blob)
 Not deployed yet (needs Product Owner approval at D12: Vercel project, Neon database, private Blob store, Gateway `document-management` with the `svc-documents` key). The build runs `pnpm vercel-build` (`db:migrate`, the one-shot demo seed, then `build`). Destructive migrations are refused unless explicitly allowed for one approved deployment (ADR-0002 §5).

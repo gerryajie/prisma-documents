@@ -9,9 +9,12 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  // Previews and downloads come from the private Blob store through presigned links (DMS-FR-013); uploads go
+  // straight from the browser to the Blob API with a presigned PUT (DMS-Q-002).
+  "img-src 'self' data: blob: https://*.blob.vercel-storage.com",
+  "frame-src 'self' https://*.blob.vercel-storage.com",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://vercel.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -25,14 +28,14 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['pg', 'bcryptjs'],
   async headers() {
     return [{
-      source: '/:path*',
+      // File responses (/api/files/...) set their own framing and CSP headers so the preview frame can show them.
+      source: '/((?!api/files/).*)',
       headers: [
         { key: 'Content-Security-Policy', value: csp },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-        // D-044: GPS attendance needs the browser location for this origin only; camera and microphone stay blocked.
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     }];
   },

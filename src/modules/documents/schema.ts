@@ -1,0 +1,53 @@
+import { z } from 'zod';
+import { msg } from '@/i18n/translate';
+import { optionalText } from '@/modules/shared/policy';
+import type { Confidentiality } from '@/modules/access/policy';
+
+export const CONFIDENTIALITY: readonly Confidentiality[] = ['internal', 'restricted', 'confidential'];
+export const CONFIDENTIALITY_LABEL: Record<Confidentiality, string> = { internal: msg('Internal'), restricted: msg('Terbatas'), confidential: msg('Rahasia') };
+export const CONFIDENTIALITY_HINT: Record<Confidentiality, string> = {
+  internal: msg('Semua yang punya akses ke folder dapat membaca versi yang berlaku.'),
+  restricted: msg('Hanya yang punya hak Kontribusi atau Kelola di folder ini.'),
+  confidential: msg('Hanya Pemilik, Admin, pemilik dokumen, dan orang yang ditunjuk langsung. Tidak pernah dikirim ke AI.'),
+};
+
+const isoDate = z.union([z.literal(''), z.iso.date(msg('Tanggal tidak valid.'))]).transform((v) => (v === '' ? null : v)).nullable().optional();
+
+/** Free tags: comma-separated, stored lower case, 1-40 characters each, at most 10 (DMS-FR-007). */
+export const tagsInput = z.string().max(500).optional().transform((v) => [...new Set((v ?? '').split(',').map((s) => s.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))])
+  .refine((tags) => tags.length <= 10, msg('Maksimal 10 tag.'))
+  .refine((tags) => tags.every((x) => x.length <= 40), msg('Setiap tag maksimal 40 karakter.'));
+
+/** DMS-FR-007 metadata of a new document (the file itself is already uploaded under `key`). */
+export const newDocumentInput = z.object({
+  key: z.string().min(1).max(400),
+  fileName: z.string().trim().min(1).max(255),
+  folderId: z.uuid(msg('Pilih folder.')),
+  title: z.string().trim().min(2, msg('Judul minimal 2 karakter.')).max(200, msg('Judul maksimal 200 karakter.')),
+  description: optionalText(2000),
+  categoryId: z.uuid(msg('Pilih kategori.')),
+  confidentiality: z.enum(CONFIDENTIALITY as [Confidentiality, ...Confidentiality[]], msg('Pilih tingkat kerahasiaan.')),
+  effectiveDate: isoDate,
+  expiryDate: isoDate,
+  tags: tagsInput,
+  changeNote: optionalText(500),
+}).refine((v) => !v.effectiveDate || !v.expiryDate || v.expiryDate >= v.effectiveDate, { path: ['expiryDate'], message: msg('Tanggal kedaluwarsa tidak boleh sebelum tanggal berlaku.') });
+export type NewDocumentInput = z.infer<typeof newDocumentInput>;
+
+export const prepareUploadInput = z.object({
+  folderId: z.uuid(),
+  fileName: z.string().trim().min(1).max(255),
+  size: z.number().int().positive(),
+});
+
+export type DocumentStatus = 'draft' | 'in_review' | 'effective' | 'rejected';
+export const STATUS_LABEL: Record<DocumentStatus, string> = { draft: msg('Draf'), in_review: msg('Ditinjau'), effective: msg('Berlaku'), rejected: msg('Ditolak') };
+export const VERSION_STATUS_LABEL: Record<string, string> = {
+  draft: msg('Draf'), in_review: msg('Ditinjau'), approved: msg('Berlaku'), rejected: msg('Ditolak'), superseded: msg('Digantikan'),
+};
+
+/** Document status shown in lists: effective when a version is in force, otherwise the latest version's state. */
+export function documentStatus(currentVersionId: string | null, latestStatus: string | null): DocumentStatus {
+  if (currentVersionId) return 'effective';
+  return latestStatus === 'in_review' ? 'in_review' : latestStatus === 'rejected' ? 'rejected' : 'draft';
+}

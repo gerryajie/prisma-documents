@@ -23,10 +23,10 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D2.4 Gates: 46 tests, build, E2E 16/16 (folders, owning department, grant to a manager who sees Gudang with Kelola and Keuangan with Lihat only)
 
 ## D3: Storage, upload, preview and download
-- [ ] D3.1 Storage adapter: local filesystem (dev/test) and Vercel Blob private store (production), keys `<tenant>/<document>/<version>` (DMS-NFR-001/002)
-- [ ] D3.2 Upload with drag-and-drop and progress, content-sniffed file types, size limit and quota, sha256, document number (DMS-FR-007/008)
-- [ ] D3.3 Text extraction (PDF, DOCX, XLSX, PPTX, TXT, CSV) into `document_texts`
-- [ ] D3.4 Preview (PDF, images, text) and short-lived downloads after the access check, both audited (DMS-FR-013)
+- [x] D3.1 Storage adapter: local filesystem (dev/test) and Vercel Blob private store (production), keys `<tenant>/<uploader>/<uuid>/<file>` (DMS-NFR-001/002, DMS-D-012)
+- [x] D3.2 Upload with drag-and-drop and progress, content-sniffed file types, size limit and quota, sha256, document number (DMS-FR-007/008)
+- [x] D3.3 Text extraction (PDF, DOCX, XLSX, PPTX, TXT, CSV) into `document_texts`
+- [x] D3.4 Preview (PDF, images, text) and short-lived downloads after the access check, both audited (DMS-FR-013)
 
 ## D4: Versions
 - [ ] D4.1 New version with a required change note; version history; restore an older version as a new draft (DMS-FR-009)
@@ -57,6 +57,10 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 
 ## D11: Verification
 - [ ] D11.1 Gates, E2E, `scripts/sweep.mjs` adapted to DMS (pages × widths × themes, EN/ZH text, access probes as non-admin users over HTML, RSC payload, preview and download links)
+
+## Final: finalisation (Product Owner, 2026-12-05: "dikerjakan di finalisasi akhir")
+- [ ] F.1 Fix the add-user role-select reset (DMS-D-009) in CRM, Inventory, Procurement, Projects and HR (commit, push, deploy per app)
+- [ ] F.2 Product Owner confirms the Terbatas rule (DMS-D-011: Terbatas = at least Kontribusi on the folder) or gives another one
 
 ## D12: Deploy (needs Product Owner approval)
 - [ ] D12.1 Vercel project `prisma-documents`, Neon database, private Blob store, production env (Sensitive), Gateway `document-management` tenant_mode = required and the `svc-documents` key (provisioning script run by the Product Owner)

@@ -61,15 +61,27 @@ export function folderLevels(p: Principal, folders: FolderNode[], grants: Folder
 
 /**
  * Level on one document (DMS-FR-012): Internal follows the folder, Terbatas needs at least Kontribusi on the folder,
- * Rahasia only owner/admin. The document's owner and users appointed on the document always see it (DMS-D-011).
+ * Rahasia only owner/admin. The document's owner always sees it; users appointed on the document see it once it has
+ * an effective version (DMS-D-011). A document without an effective version (only drafts so far) is for Kontribusi
+ * and up, because readers only see effective documents (PRD §9).
  */
 export function documentLevel(p: Principal, folderLevel: Level | null | undefined,
-  doc: { confidentiality: Confidentiality; ownerId: string }, appointed: boolean): Level | null {
+  doc: { confidentiality: Confidentiality; ownerId: string; currentVersionId: string | null }, appointed: boolean): Level | null {
   if (seesEverything(p)) return 'manage';
-  if (doc.ownerId === p.userId || appointed) return maxLevel(folderLevel, 'view');
+  if (doc.ownerId === p.userId) return maxLevel(folderLevel, 'view');
+  const contributor = atLeast(folderLevel, 'contribute');
+  if (!doc.currentVersionId && !contributor) return null;
+  if (appointed) return maxLevel(folderLevel, 'view');
   if (doc.confidentiality === 'confidential') return null;
-  if (doc.confidentiality === 'restricted') return atLeast(folderLevel, 'contribute') ? folderLevel! : null;
+  if (doc.confidentiality === 'restricted') return contributor ? folderLevel! : null;
   return folderLevel ?? null;
+}
+
+/** Effective and replaced versions are for every reader; drafts, reviews and rejections for Kontribusi+ and the uploader. */
+export function versionVisible(level: Level | null, version: { status: string; uploadedBy: string }, userId: string): boolean {
+  if (!level) return false;
+  if (version.status === 'approved' || version.status === 'superseded') return true;
+  return atLeast(level, 'contribute') || version.uploadedBy === userId;
 }
 
 /** Nearest ancestor the principal can see (or null = show as a root), so the tree never reveals hidden folder names. */

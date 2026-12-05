@@ -26,10 +26,12 @@
     "@radix-ui/react-dropdown-menu": "^2.2.1",
     "@radix-ui/react-select": "^2.4.1",
     "@radix-ui/react-slot": "^1.5.0",
+    "@vercel/blob": "2.9.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.3",
     "lucide-react": "^0.469.0",
     "next": "^16.4.6",
     "pg": "^8.23.1",
@@ -38,6 +40,7 @@
     "recharts": "^3.11.2",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.1",
+    "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

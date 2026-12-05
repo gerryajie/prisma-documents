@@ -4,7 +4,8 @@
  *   CHROME=/usr/bin/google-chrome node scripts/e2e.mjs [screenshotDir]
  * Uses throwaway accounts (e2e-<timestamp>@example.test) in the configured database.
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3111', OUT = process.argv[2] ?? '.e2e-shots';
 mkdirSync(OUT, { recursive: true });
@@ -133,6 +134,10 @@ await step('org (D0): department, default + new category, duplicate rejected, se
   await waitText(page, 'Berita acara'); await waitText(page, 'Gudang');
   await page.screenshot({ path: `${OUT}/audit.png`, fullPage: true });
 });
+const openFolder = async (p, name) => {
+  await p.waitForFunction((n) => [...document.querySelectorAll('main a[href^="/folders/"]')].some((a) => a.textContent.trim() === n || a.textContent.trim().startsWith(n)), { timeout: 15000 }, name);
+  await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.$$eval('main a[href^="/folders/"]', (as, n) => as.find((a) => a.textContent.trim() === n || a.textContent.trim().startsWith(n)).click(), name)]);
+};
 const mgrEmail = `e2e-mgr-${Date.now()}@example.test`; let mgrPw = '';
 await step('users (D1): a manager needs a department; department column, filter and audit', async () => {
   await page.goto(`${BASE}/settings/users`, { waitUntil: 'load' });
@@ -149,8 +154,7 @@ await step('users (D1): a manager needs a department; department column, filter 
   await page.screenshot({ path: `${OUT}/users-departments.png` });
   await page.select('main select[name=department]', gudang);
   await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main form[role=search] button[type=submit]')]);
-  const names = await page.$$eval('main tbody tr', (trs) => trs.map((tr) => tr.innerText));
-  if (names.length !== 1 || !names[0].includes('Budi Hartono')) throw new Error('filter: ' + names.join(' | '));
+  await page.waitForFunction(() => { const trs = [...document.querySelectorAll('main tbody tr')]; return trs.length === 1 && trs[0].innerText.includes('Budi Hartono'); }, { timeout: 15000 });
   await page.goto(`${BASE}/settings/audit`, { waitUntil: 'load' });
   await page.waitForFunction(() => [...document.querySelectorAll('main tbody tr')].some((tr) => tr.innerText.includes('Budi Hartono') && tr.innerText.includes('Gudang')), { timeout: 15000 });
 });
@@ -159,10 +163,6 @@ await step('folders (D2): tree, owning department, grants, a manager sees only w
     await openDialog(button); await page.type('[role=dialog] input[name=name]', name);
     if (dept) await page.select('[role=dialog] select[name=departmentId]', await page.$eval('[role=dialog] select[name=departmentId]', (s, d) => [...s.options].find((o) => o.textContent === d).value, dept));
     await submitDialog(); await page.waitForFunction(() => !document.querySelector('[role=dialog]'), { timeout: 15000 });
-  };
-  const openFolder = async (p, name) => {
-    await p.waitForFunction((n) => [...document.querySelectorAll('main a[href^="/folders/"]')].some((a) => a.textContent.trim() === n || a.textContent.trim().startsWith(n)), { timeout: 15000 }, name);
-    await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.$$eval('main a[href^="/folders/"]', (as, n) => as.find((a) => a.textContent.trim() === n || a.textContent.trim().startsWith(n)).click(), name)]);
   };
   await page.goto(`${BASE}/folders`, { waitUntil: 'load' });
   await waitText(page, 'Belum ada folder');
@@ -199,6 +199,56 @@ await step('folders (D2): tree, owning department, grants, a manager sees only w
   } catch (e) { await p2.screenshot({ path: `${OUT}/fail-folders-manager.png` }); throw e; } finally { await ctx2.close(); }
   await page.goto(`${BASE}/settings/audit?entity=folder`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('Budi Hartono') && document.querySelector('main')?.innerText.includes('di Gudang'), { timeout: 15000 });
+});
+await step('documents (D3): upload with progress, numbered draft, preview, download; a reader cannot see the draft', async () => {
+  const { samplePdf } = await import('./sample-files.ts');
+  const pdfPath = path.resolve(OUT, 'SOP_Kas_Kecil.pdf');
+  writeFileSync(pdfPath, samplePdf('SOP Kas Kecil', ['Pengeluaran kas kecil maksimal Rp 1.000.000 per transaksi dan wajib disertai bukti.']));
+  await page.goto(`${BASE}/folders`, { waitUntil: 'load' });
+  await openFolder(page, 'Keuangan');
+  await page.waitForFunction(() => [...document.querySelectorAll('main a')].some((a) => a.textContent.includes('Unggah dokumen')), { timeout: 15000 });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.$$eval('main a', (as) => as.find((a) => a.textContent.includes('Unggah dokumen')).click())]);
+  await waitHydrated(page, '[data-testid=file-input]');
+  await (await page.$('[data-testid=file-input]')).uploadFile(pdfPath);
+  await page.waitForSelector('[data-testid=upload-done]', { timeout: 30000 });
+  if ((await page.$eval('main input[name=title]', (el) => el.value)) !== 'SOP Kas Kecil') throw new Error('title not prefilled from the file name');
+  await page.click('main button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('main [aria-invalid=true]'), { timeout: 15000 }); // no category yet
+  await page.select('main select[name=categoryId]', await page.$eval('main select[name=categoryId]', (s) => [...s.options].find((o) => o.textContent.includes('Berita acara')).value));
+  await fill('main input[name=tags]', 'kas, keuangan');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main button[type=submit]')]);
+  await page.waitForFunction(() => document.body.innerText.includes('Dokumen diunggah sebagai draf'), { timeout: 15000 }); // toast
+  const number = await page.$eval('[data-testid=document-number]', (el) => el.textContent);
+  if (!/^BA-\d{4}-0001$/.test(number)) throw new Error('number ' + number);
+  if ((await page.$eval('[data-testid=document-status]', (el) => el.textContent)) !== 'Draf') throw new Error('status is not Draf');
+  await page.waitForSelector('[data-testid=preview-frame]');
+  if ((await page.$$('[data-testid=version-row]')).length !== 1) throw new Error('expected one version');
+  const docUrl = page.url().split('?')[0];
+  const href = await page.$eval('[data-testid=download-current]', (a) => a.getAttribute('href'));
+  const got = await page.evaluate(async (h) => Promise.all(['download', 'view'].map(async (m) => { const r = await fetch(h.replace(/mode=\w+/, `mode=${m}`)); return [r.status, r.headers.get('content-type'), r.headers.get('content-disposition'), (await r.arrayBuffer()).byteLength]; })), href);
+  if (got[0][0] !== 200 || !got[0][1].includes('application/pdf') || !got[0][2].startsWith('attachment') || got[0][3] < 500) throw new Error('download: ' + JSON.stringify(got[0]));
+  if (got[1][0] !== 200 || !got[1][2].startsWith('inline')) throw new Error('view: ' + JSON.stringify(got[1]));
+  await page.screenshot({ path: `${OUT}/document-draft.png`, fullPage: true });
+  await page.goBack({ waitUntil: 'load' }); await page.goto(`${BASE}/folders`, { waitUntil: 'load' });
+  await openFolder(page, 'Keuangan');
+  await page.waitForFunction((n) => document.querySelector('[data-testid=document-row]')?.innerText.includes(n), { timeout: 15000 }, number);
+  // Budi Hartono (manager) only has Lihat on Keuangan: a draft-only document is invisible to him, by list, page and file.
+  const ctx2 = await browser.createBrowserContext(); const p2 = await ctx2.newPage(); await p2.setViewport({ width: 1440, height: 900 });
+  try {
+    await p2.goto(`${BASE}/login`, { waitUntil: 'networkidle0' });
+    await p2.type('input[name=email]', mgrEmail); await p2.type('input[name=password]', 'budi-password-456'); await p2.click('button[type=submit]');
+    await p2.waitForFunction(() => location.pathname === '/dashboard', { timeout: 15000 });
+    await p2.goto(`${BASE}/folders`, { waitUntil: 'load' });
+    await openFolder(p2, 'Keuangan');
+    if (await p2.$('[data-testid=document-row]')) throw new Error('reader sees a draft in the list');
+    if (await p2.evaluate(() => [...document.querySelectorAll('main a')].some((a) => a.textContent.includes('Unggah dokumen')))) throw new Error('reader may upload');
+    await p2.goto(docUrl, { waitUntil: 'load' }); // streamed page: the not-found UI, not an HTTP 404
+    await p2.waitForFunction(() => document.querySelector('main')?.innerText.includes('Data tidak ditemukan') && !document.querySelector('[data-testid=document-number]'), { timeout: 15000 });
+    const file = await p2.evaluate(async (h) => (await fetch(h)).status, href);
+    if (file !== 404) throw new Error('reader downloaded the draft: ' + file);
+  } catch (e) { await p2.screenshot({ path: `${OUT}/fail-documents-reader.png` }); throw e; } finally { await ctx2.close(); }
+  await page.goto(`${BASE}/settings/audit`, { waitUntil: 'load' });
+  await page.waitForFunction((n) => (document.querySelector('main')?.innerText.match(new RegExp(n, 'g')) ?? []).length >= 3, { timeout: 15000 }, number); // upload, download, view
 });
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });

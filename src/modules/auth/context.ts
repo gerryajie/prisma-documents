@@ -39,3 +39,10 @@ export async function requireTenantContext(): Promise<TenantContext> {
   const { tenantId, userId, role } = await requireAppSession();
   return { tenantId, userId, role };
 }
+
+/** Route handlers (uploads, downloads): the caller's context, or null when signed out or still on a temporary password. */
+export async function routeTenantContext(): Promise<TenantContext | null> {
+  const session = await getSession();
+  if (!session || session.mustChangePassword) return null;
+  return { tenantId: session.tenantId, userId: session.userId, role: session.role };
+}

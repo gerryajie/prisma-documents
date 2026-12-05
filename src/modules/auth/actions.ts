@@ -25,6 +25,7 @@ const registerSchema = z.object({
   name: z.string().trim().min(2, msg('Nama wajib diisi.')).max(120),
   email: z.email(msg('Email tidak valid.')).max(200),
   password,
+  code: z.string().trim().max(200).optional(),
 });
 const loginSchema = z.object({ email: z.string().trim().min(1, msg('Email wajib diisi.')), password: z.string().min(1, msg('Password wajib diisi.')) });
 const changeSchema = z.object({ current: z.string().min(1, msg('Wajib diisi.')), next: password, confirm: z.string() })
@@ -51,7 +52,11 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
     after(() => onTenantCreated(tenant)); // after the response: sign-up never waits on (or fails because of) the Gateway
     await startSession(owner.id, tenant.id);
   } catch (err) {
-    if (err instanceof AuthError) return { fieldErrors: { email: await tr(err.message) }, values };
+    if (err instanceof AuthError) {
+      if (err.code === 'email_taken') return { fieldErrors: { email: await tr(err.message) }, values };
+      if (err.code === 'invalid_code') return { fieldErrors: { code: await tr(err.message) }, values };
+      return { error: await tr(err.message), values };
+    }
     throw err;
   }
   redirect('/dashboard');

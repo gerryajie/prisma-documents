@@ -12,7 +12,7 @@ function FormError({ message }: { message?: string }) {
   return <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">{message}</p>;
 }
 
-export function LoginForm() {
+export function LoginForm({ canRegister = true }: { canRegister?: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<FormState, FormData>(loginAction, {});
   return (
@@ -25,12 +25,12 @@ export function LoginForm() {
         {(p) => <Input {...p} name="password" type="password" autoComplete="current-password" />}
       </Field>
       <Button type="submit" size="lg" className="w-full" loading={pending}>{t('Masuk')}</Button>
-      <p className="text-center text-sm text-muted">{t('Belum punya akun?')} <Link href="/register" className="font-medium text-primary hover:underline">{t('Daftarkan organisasi')}</Link></p>
+      {canRegister && <p className="text-center text-sm text-muted">{t('Belum punya akun?')} <Link href="/register" className="font-medium text-primary hover:underline">{t('Daftarkan organisasi')}</Link></p>}
     </form>
   );
 }
 
-export function RegisterForm() {
+export function RegisterForm({ needsCode = false }: { needsCode?: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<FormState, FormData>(registerAction, {});
   const e = state.fieldErrors ?? {};
@@ -41,6 +41,7 @@ export function RegisterForm() {
       <Field label={t('Nama Anda')} error={e.name} required>{(p) => <Input {...p} name="name" autoComplete="name" defaultValue={state.values?.name} />}</Field>
       <Field label={t('Email kerja')} error={e.email} required>{(p) => <Input {...p} name="email" type="email" autoComplete="email" defaultValue={state.values?.email} />}</Field>
       <Field label={t('Password')} hint={t('Minimal 10 karakter.')} error={e.password} required>{(p) => <Input {...p} name="password" type="password" autoComplete="new-password" />}</Field>
+      {needsCode && <Field label={t('Kode pendaftaran')} hint={t('Kode dari tim penjualan Prisma.')} error={e.code} required>{(p) => <Input {...p} name="code" autoComplete="off" spellCheck={false} />}</Field>}
       <Button type="submit" size="lg" className="w-full" loading={pending}>{t('Buat akun')}</Button>
       <p className="text-center text-sm text-muted">{t('Sudah punya akun?')} <Link href="/login" className="font-medium text-primary hover:underline">{t('Masuk')}</Link></p>
     </form>

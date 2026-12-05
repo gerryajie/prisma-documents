@@ -718,6 +718,15 @@ const messages: Messages = {
   "meringkas perubahan dengan AI": "用 AI 总结了变更",
   "Permintaan AI tidak valid.": "AI 请求无效。",
   "Pertanyaan harus 2–{max} karakter.": "问题须为 2–{max} 个字符。",
+  "Pendaftaran ditutup": "注册已关闭",
+  "Organisasi baru tidak bisa didaftarkan di sini. Minta admin organisasi Anda membuatkan akun.": "此处无法注册新组织。请联系贵组织的管理员为您创建账户。",
+  "Kembali ke halaman masuk": "返回登录",
+  "Kode pendaftaran": "注册码",
+  "Kode dari tim penjualan Prisma.": "由 Prisma 销售团队提供的代码。",
+  "Pendaftaran organisasi baru ditutup. Hubungi admin organisasi Anda.": "新组织注册已关闭。请联系贵组织的管理员。",
+  "Kode pendaftaran wajib diisi.": "请输入注册码。",
+  "Terlalu banyak percobaan. Coba lagi dalam 15 menit.": "尝试次数过多。请在 15 分钟后重试。",
+  "Kode pendaftaran salah.": "注册码错误。",
 };
 
 export default messages;

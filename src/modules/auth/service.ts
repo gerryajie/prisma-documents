@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { and, count, eq, gt } from 'drizzle-orm';
+import { and, count, eq, gt, sql } from 'drizzle-orm';
 import type { Database } from '@/db/client';
 import { auditEvents, loginAttempts, sessions, tenants, users } from '@/db/schema';
 import { provisionTenant } from '@/modules/org/repository';
 import { msg } from '@/i18n/translate';
+import { codeMatches, hasOrganization, registrationCode, registrationMode } from './registration';
 
 /*
  * Auth core (ADR-0002 §3, CRM-FR-001..003). Pure functions over a Database handle so they are testable
@@ -22,7 +23,7 @@ export const hashToken = (token: string) => createHash('sha256').update(token).d
 export const hashPassword = (password: string) => bcrypt.hash(password, BCRYPT_COST);
 
 export class AuthError extends Error {
-  constructor(public readonly code: 'invalid_credentials' | 'rate_limited' | 'inactive' | 'email_taken' | 'wrong_password', message: string) {
+  constructor(public readonly code: 'invalid_credentials' | 'rate_limited' | 'inactive' | 'email_taken' | 'wrong_password' | 'registration_closed' | 'invalid_code', message: string) {
     super(message);
   }
 }
@@ -33,11 +34,34 @@ export interface SessionUser {
 }
 
 /** CRM-FR-001: creates the organization (tenant) and its owner in one transaction. */
-export async function registerOrganization(db: Database, input: { organization: string; name: string; email: string; password: string }) {
+const REGISTRATION_CLOSED = msg('Pendaftaran organisasi baru ditutup. Hubungi admin organisasi Anda.');
+/** Failed registration codes are counted like failed logins, under one key for the whole server. */
+export const REGISTRATION_CODE_KEY = '#registration-code';
+
+export async function registerOrganization(
+  db: Database, input: { organization: string; name: string; email: string; password: string; code?: string },
+  env: Record<string, string | undefined> = process.env,
+) {
+  // PRS-ARC-002 A1: REGISTRATION_MODE decides who may create an organisation (see ./registration).
+  const mode = registrationMode(env);
+  if (mode === 'closed' || (mode === 'code' && !registrationCode(env))) throw new AuthError('registration_closed', REGISTRATION_CLOSED);
+  if (mode === 'code') {
+    if (!input.code?.trim()) throw new AuthError('invalid_code', msg('Kode pendaftaran wajib diisi.'));
+    if (await isRateLimited(db, REGISTRATION_CODE_KEY)) throw new AuthError('rate_limited', msg('Terlalu banyak percobaan. Coba lagi dalam 15 menit.'));
+    if (!codeMatches(input.code, env)) {
+      await db.insert(loginAttempts).values({ email: REGISTRATION_CODE_KEY, success: false });
+      throw new AuthError('invalid_code', msg('Kode pendaftaran salah.'));
+    }
+  }
   const email = normalizeEmail(input.email);
   const passwordHash = await hashPassword(input.password);
   try {
     return await db.transaction(async (tx) => {
+      if (mode === 'first') {
+        // Single-tenant set-up: one registration at a time, and only while no organisation exists.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('prisma:register:first'))`);
+        if (await hasOrganization(tx)) throw new AuthError('registration_closed', REGISTRATION_CLOSED);
+      }
       const [tenant] = await tx.insert(tenants).values({ name: input.organization.trim() }).returning();
       const [owner] = await tx.insert(users).values({ tenantId: tenant!.id, email, name: input.name.trim(), passwordHash, role: 'owner' }).returning();
       await tx.insert(auditEvents).values({ tenantId: tenant!.id, actorId: owner!.id, action: 'organization.create', entityType: 'tenant', entityId: tenant!.id });

@@ -62,6 +62,7 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [ ] F.1 Fix the add-user role-select reset (DMS-D-009) in CRM, Inventory, Procurement, Projects and HR (commit, push, deploy per app)
 - [ ] F.2 Product Owner confirms the Terbatas rule (DMS-D-011: Terbatas = at least Kontribusi on the folder) or gives another one
 
-## D12: Deploy (needs Product Owner approval)
-- [ ] D12.1 Vercel project `prisma-documents`, Neon database, private Blob store, production env (Sensitive), Gateway `document-management` tenant_mode = required and the `svc-documents` key (provisioning script run by the Product Owner)
-- [ ] D12.2 Production smoke
+## D12: Deploy (approved by the Product Owner 2026-12-06)
+- [x] D12.1 Vercel project `prisma-documents`, Neon database, private Blob store, production env (Sensitive), one-shot demo seed
+- [ ] D12.1b Gateway `document-management` tenant_mode = required and the `svc-documents` key (SQL and provisioning script run by the Product Owner), then `AI_GATEWAY_API_KEY` in production and an AI smoke
+- [x] D12.2 Production smoke: login, private Blob preview (PDF inline) and download (attachment), full-text search, reviews, direct upload, draft, read back, trash and permanent delete (11/11)

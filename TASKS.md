@@ -17,9 +17,10 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D1.3 Gates: 37 tests, build, E2E 15/15 (manager without department rejected, department column, filter, audit).
 
 ## D2: Folders and access policy
-- [ ] D2.1 Folder tree: create, rename, move (≤ 5 levels, no cycles), delete when empty (DMS-FR-005)
-- [ ] D2.2 Folder grants per department or user (Lihat, Kontribusi, Kelola), inherited down the tree (DMS-FR-012)
-- [ ] D2.3 One server policy function for folder and document access (role, grants, confidentiality, document grants) with exhaustive unit tests (DMS-NFR-003)
+- [x] D2.1 2026-12-05: folder tree (`/folders`, `/folders/[id]`): create (root by owner/admin, subfolders with Kelola), rename, owning department (owner/admin), move with the subtree (no cycles, depth ≤ 5, root by owner/admin), delete only when empty incl. trashed documents (root by owner/admin); breadcrumb, tree with hidden parents shown as roots (DMS-FR-005)
+- [x] D2.2 Folder grants per department or user (Lihat, Kontribusi, Kelola), inherited down the tree, role cap (Staf ≤ Kontribusi); owning department members Kontribusi, its manager Kelola; access panel with direct and inherited grants, level change and revoke; audited with from → to (DMS-FR-012, DMS-D-010)
+- [x] D2.3 One policy module `src/modules/access` (pure `folderLevels`/`documentLevel` + `accessRepo().scope()` + `visibleDocumentsSql`); Internal/Terbatas/Rahasia rules with document owner and appointees (DMS-D-011); unit tests plus a DB test that the SQL filter equals `documentLevel` for every role, confidentiality and appointment (DMS-NFR-003)
+- [x] D2.4 Gates: 46 tests, build, E2E 16/16 (folders, owning department, grant to a manager who sees Gudang with Kelola and Keuangan with Lihat only)
 
 ## D3: Storage, upload, preview and download
 - [ ] D3.1 Storage adapter: local filesystem (dev/test) and Vercel Blob private store (production), keys `<tenant>/<document>/<version>` (DMS-NFR-001/002)

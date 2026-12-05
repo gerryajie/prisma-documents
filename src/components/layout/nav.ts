@@ -1,4 +1,4 @@
-import { Building2, Gauge, History, Network, Tags, Users, type LucideIcon } from 'lucide-react';
+import { Building2, FolderTree, Gauge, History, Network, Tags, Users, type LucideIcon } from 'lucide-react';
 import { msg } from '@/i18n/translate';
 
 export type Role = 'owner' | 'admin' | 'manager' | 'staff';
@@ -10,6 +10,9 @@ export interface NavGroup { label: string; items: NavItem[] }
 export const NAV: NavGroup[] = [
   { label: msg('Ringkasan'), items: [
     { href: '/dashboard', label: msg('Dashboard'), icon: Gauge },
+  ] },
+  { label: msg('Dokumen'), items: [
+    { href: '/folders', label: msg('Folder'), icon: FolderTree },
   ] },
   { label: msg('Struktur organisasi'), items: [
     { href: '/org/departments', label: msg('Departemen'), icon: Network, roles: ['owner', 'admin'] },

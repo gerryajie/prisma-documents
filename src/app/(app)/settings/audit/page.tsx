@@ -35,9 +35,15 @@ function change(t: Translator, action: string, d: Record<string, unknown> | null
       return join(version, str(d.fileName), str(d.reason));
     case 'document.reject': return join(version, str(d.reason));
     case 'document.update': return Array.isArray(d.fields) ? d.fields.map(String).join(', ') : null;
-    case 'folder.access_change': case 'document.access_change':
-      return join(str(d.principal), str(d.level) ? t(GRANT_LABEL[d.level as string] ?? (d.level as string)) : str(d.change));
-    case 'folder.move': case 'document.move': return join(str(d.from), '→', str(d.to));
+    case 'folder.access_change': case 'document.access_change': {
+      const lv = (v: unknown) => (str(v) ? t(GRANT_LABEL[v as string] ?? (v as string)) : null);
+      if (d.change === 'revoke') return join(str(d.principal), `${lv(d.from) ?? ''} → ${t('dicabut')}`.trim());
+      return join(str(d.principal), lv(d.from) ? `${lv(d.from)} → ${lv(d.level)}` : lv(d.level));
+    }
+    case 'folder.move': case 'document.move': return `${str(d.from) ?? t('(akar)')} → ${str(d.to) ?? t('(akar)')}`;
+    case 'folder.rename': case 'document.rename': return `${str(d.from) ?? ''} → ${str(d.to) ?? ''}`;
+    case 'folder.department_change': return `${str(d.from) ?? t('Tanpa departemen')} → ${str(d.to) ?? t('Tanpa departemen')}`;
+    case 'folder.create': return str(d.parent) ? t('di {parent}', { parent: str(d.parent)! }) : null;
     case 'tenant.settings_change':
       return Object.entries(d).filter(([k]) => SETTING_LABEL[k]).map(([k, v]) => {
         const c = v as { from: unknown; to: unknown };

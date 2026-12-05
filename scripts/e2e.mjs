@@ -133,8 +133,8 @@ await step('org (D0): department, default + new category, duplicate rejected, se
   await waitText(page, 'Berita acara'); await waitText(page, 'Gudang');
   await page.screenshot({ path: `${OUT}/audit.png`, fullPage: true });
 });
+const mgrEmail = `e2e-mgr-${Date.now()}@example.test`; let mgrPw = '';
 await step('users (D1): a manager needs a department; department column, filter and audit', async () => {
-  const mgrEmail = `e2e-mgr-${Date.now()}@example.test`;
   await page.goto(`${BASE}/settings/users`, { waitUntil: 'load' });
   await openDialog('Tambah pengguna');
   await page.type('[role=dialog] input[name=name]', 'Budi Hartono'); await page.type('[role=dialog] input[name=email]', mgrEmail);
@@ -143,6 +143,7 @@ await step('users (D1): a manager needs a department; department column, filter 
   const gudang = await page.$eval('[role=dialog] select[name=departmentId]', (s) => [...s.options].find((o) => o.textContent === 'Gudang')?.value);
   await page.select('[role=dialog] select[name=departmentId]', gudang); await submitDialog();
   await page.waitForSelector('[data-testid=temp-password]', { timeout: 15000 });
+  mgrPw = await page.$eval('[data-testid=temp-password]', (el) => el.textContent.trim());
   await page.$$eval('[role=dialog] button', (bs) => bs.find((b) => b.textContent.trim() === 'Selesai').click());
   await page.waitForFunction(() => !document.querySelector('[role=dialog]') && [...document.querySelectorAll('main tbody tr')].some((tr) => tr.innerText.includes('Budi Hartono') && tr.innerText.includes('Manajer') && tr.querySelector('[data-testid=user-department]')?.textContent === 'Gudang'), { timeout: 15000 });
   await page.screenshot({ path: `${OUT}/users-departments.png` });
@@ -152,6 +153,52 @@ await step('users (D1): a manager needs a department; department column, filter 
   if (names.length !== 1 || !names[0].includes('Budi Hartono')) throw new Error('filter: ' + names.join(' | '));
   await page.goto(`${BASE}/settings/audit`, { waitUntil: 'load' });
   await page.waitForFunction(() => [...document.querySelectorAll('main tbody tr')].some((tr) => tr.innerText.includes('Budi Hartono') && tr.innerText.includes('Gudang')), { timeout: 15000 });
+});
+await step('folders (D2): tree, owning department, grants, a manager sees only what the policy allows', async () => {
+  const createFolder = async (button, name, dept) => {
+    await openDialog(button); await page.type('[role=dialog] input[name=name]', name);
+    if (dept) await page.select('[role=dialog] select[name=departmentId]', await page.$eval('[role=dialog] select[name=departmentId]', (s, d) => [...s.options].find((o) => o.textContent === d).value, dept));
+    await submitDialog(); await page.waitForFunction(() => !document.querySelector('[role=dialog]'), { timeout: 15000 });
+  };
+  const openFolder = async (p, name) => {
+    await p.waitForFunction((n) => [...document.querySelectorAll('main a[href^="/folders/"]')].some((a) => a.textContent.trim() === n || a.textContent.trim().startsWith(n)), { timeout: 15000 }, name);
+    await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.$$eval('main a[href^="/folders/"]', (as, n) => as.find((a) => a.textContent.trim() === n || a.textContent.trim().startsWith(n)).click(), name)]);
+  };
+  await page.goto(`${BASE}/folders`, { waitUntil: 'load' });
+  await waitText(page, 'Belum ada folder');
+  await createFolder('Folder baru', 'Gudang', 'Gudang');
+  await createFolder('Folder baru', 'Keuangan');
+  await openFolder(page, 'Gudang');
+  await waitText(page, 'Departemen pemilik: Gudang');
+  await createFolder('Subfolder baru', 'SOP');
+  await page.waitForFunction(() => document.querySelector('[data-testid=subfolders]')?.innerText.includes('SOP'), { timeout: 15000 });
+  await page.goto(`${BASE}/folders`, { waitUntil: 'load' }); await openFolder(page, 'Keuangan');
+  await openDialog('Beri akses');
+  await page.select('[role=dialog] select[name=principal]', await page.$eval('[role=dialog] select[name=principal]', (s) => [...s.options].find((o) => o.textContent === 'Budi Hartono').value));
+  await submitDialog();
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]') && document.querySelector('[data-testid=grant-row]')?.innerText.includes('Budi Hartono'), { timeout: 15000 });
+  await page.screenshot({ path: `${OUT}/folder-access.png`, fullPage: true });
+  const ctx2 = await browser.createBrowserContext(); const p2 = await ctx2.newPage(); await p2.setViewport({ width: 1440, height: 900 });
+  try {
+    await p2.goto(`${BASE}/login`, { waitUntil: 'networkidle0' });
+    await p2.type('input[name=email]', mgrEmail); await p2.type('input[name=password]', mgrPw); await p2.click('button[type=submit]');
+    await p2.waitForFunction(() => location.pathname === '/change-password', { timeout: 15000 });
+    await p2.type('input[name=current]', mgrPw); await p2.type('input[name=next]', 'budi-password-456'); await p2.type('input[name=confirm]', 'budi-password-456');
+    await p2.click('button[type=submit]'); await p2.waitForFunction(() => location.pathname === '/dashboard', { timeout: 15000 });
+    await p2.goto(`${BASE}/folders`, { waitUntil: 'load' });
+    const tree = await p2.$eval('[data-testid=folder-tree]', (n) => n.innerText);
+    if (!tree.includes('Gudang') || !tree.includes('SOP') || !tree.includes('Keuangan')) throw new Error('manager tree: ' + tree);
+    if (await p2.evaluate(() => [...document.querySelectorAll('main button')].some((b) => b.textContent.includes('Folder baru')))) throw new Error('manager can create a root folder');
+    await openFolder(p2, 'Keuangan');
+    await p2.waitForFunction(() => document.querySelector('[data-testid=folder-level]')?.textContent.includes('Lihat') && !document.querySelector('[data-testid=folder-access]'), { timeout: 15000 });
+    if (await p2.evaluate(() => [...document.querySelectorAll('main button')].some((b) => /Subfolder baru|Pindahkan|Ubah/.test(b.textContent)))) throw new Error('manage actions shown with view access');
+    await p2.goto(`${BASE}/folders`, { waitUntil: 'load' }); await openFolder(p2, 'Gudang');
+    await p2.waitForFunction(() => document.querySelector('[data-testid=folder-level]')?.textContent.includes('Kelola'), { timeout: 15000 });
+    if (await p2.evaluate(() => [...document.querySelectorAll('main button')].some((b) => /Pindahkan|Hapus/.test(b.textContent)))) throw new Error('manager may move or delete a root folder');
+    await p2.screenshot({ path: `${OUT}/folder-manager.png`, fullPage: true });
+  } catch (e) { await p2.screenshot({ path: `${OUT}/fail-folders-manager.png` }); throw e; } finally { await ctx2.close(); }
+  await page.goto(`${BASE}/settings/audit?entity=folder`, { waitUntil: 'load' });
+  await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('Budi Hartono') && document.querySelector('main')?.innerText.includes('di Gudang'), { timeout: 15000 });
 });
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });

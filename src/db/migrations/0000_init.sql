@@ -91,6 +91,8 @@ CREATE TABLE "document_versions" (
 	"status" "version_status" DEFAULT 'draft' NOT NULL,
 	"uploaded_by" uuid NOT NULL,
 	"submitted_at" timestamp with time zone,
+	"submitted_by" uuid,
+	"reviewer_id" uuid,
 	"decided_by" uuid,
 	"decided_at" timestamp with time zone,
 	"decision_note" text,
@@ -103,6 +105,8 @@ CREATE TABLE "document_versions" (
 	CONSTRAINT "document_versions_size_positive" CHECK ("document_versions"."size_bytes" > 0),
 	CONSTRAINT "document_versions_sha256_format" CHECK ("document_versions"."sha256" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "document_versions_not_self_decided" CHECK ("document_versions"."decided_by" IS NULL OR "document_versions"."decided_by" <> "document_versions"."uploaded_by"),
+	CONSTRAINT "document_versions_not_self_reviewed" CHECK ("document_versions"."reviewer_id" IS NULL OR "document_versions"."reviewer_id" <> "document_versions"."uploaded_by"),
+	CONSTRAINT "document_versions_review_consistent" CHECK ("document_versions"."status" <> 'in_review' OR ("document_versions"."reviewer_id" IS NOT NULL AND "document_versions"."submitted_by" IS NOT NULL AND "document_versions"."submitted_at" IS NOT NULL)),
 	CONSTRAINT "document_versions_restored_from_older" CHECK ("document_versions"."restored_from" IS NULL OR ("document_versions"."restored_from" >= 1 AND "document_versions"."restored_from" < "document_versions"."version_no")),
 	CONSTRAINT "document_versions_decided_consistent" CHECK (("document_versions"."status" IN ('approved', 'rejected', 'superseded')) = ("document_versions"."decided_at" IS NOT NULL))
 );
@@ -238,6 +242,8 @@ ALTER TABLE "document_versions" ADD CONSTRAINT "document_versions_tenant_id_tena
 ALTER TABLE "document_versions" ADD CONSTRAINT "document_versions_document_fk" FOREIGN KEY ("tenant_id","document_id") REFERENCES "public"."documents"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_versions" ADD CONSTRAINT "document_versions_uploaded_by_fk" FOREIGN KEY ("tenant_id","uploaded_by") REFERENCES "public"."users"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_versions" ADD CONSTRAINT "document_versions_decided_by_fk" FOREIGN KEY ("tenant_id","decided_by") REFERENCES "public"."users"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_versions" ADD CONSTRAINT "document_versions_submitted_by_fk" FOREIGN KEY ("tenant_id","submitted_by") REFERENCES "public"."users"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_versions" ADD CONSTRAINT "document_versions_reviewer_fk" FOREIGN KEY ("tenant_id","reviewer_id") REFERENCES "public"."users"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "documents" ADD CONSTRAINT "documents_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "documents" ADD CONSTRAINT "documents_category_fk" FOREIGN KEY ("tenant_id","category_id") REFERENCES "public"."categories"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "documents" ADD CONSTRAINT "documents_folder_fk" FOREIGN KEY ("tenant_id","folder_id") REFERENCES "public"."folders"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -269,7 +275,7 @@ CREATE INDEX "idx_document_texts_search" ON "document_texts" USING gin ("search_
 CREATE INDEX "idx_document_versions_file" ON "document_versions" USING btree ("tenant_id","document_id","sha256");--> statement-breakpoint
 CREATE INDEX "idx_document_versions_storage_key" ON "document_versions" USING btree ("tenant_id","storage_key");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_versions_one_open" ON "document_versions" USING btree ("tenant_id","document_id") WHERE "document_versions"."status" IN ('draft', 'in_review');--> statement-breakpoint
-CREATE INDEX "idx_document_versions_review" ON "document_versions" USING btree ("tenant_id") WHERE "document_versions"."status" = 'in_review';--> statement-breakpoint
+CREATE INDEX "idx_document_versions_review" ON "document_versions" USING btree ("tenant_id","reviewer_id") WHERE "document_versions"."status" = 'in_review';--> statement-breakpoint
 CREATE INDEX "idx_documents_folder" ON "documents" USING btree ("tenant_id","folder_id");--> statement-breakpoint
 CREATE INDEX "idx_documents_expiry" ON "documents" USING btree ("tenant_id","expiry_date") WHERE "documents"."expiry_date" IS NOT NULL AND "documents"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "folder_grants_department_unique" ON "folder_grants" USING btree ("tenant_id","folder_id","department_id") WHERE "folder_grants"."department_id" IS NOT NULL;--> statement-breakpoint

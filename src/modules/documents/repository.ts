@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQLWrapper } from 'drizzle-orm';
 import { getDb, type Database } from '@/db/client';
 import {
-  categories, departments, documentCounters, documentGrants, documentTags, documentTexts, documentVersions, documents, tenants, users, type VersionMetadata,
+  categories, departments, documentCounters, documentFollowers, documentGrants, documentTags, documentTexts, documentVersions, documents, tenants, users, type VersionMetadata,
 } from '@/db/schema';
 import { msg } from '@/i18n/translate';
 import { atLeast, documentLevel, seesEverything, versionVisible, type Level } from '@/modules/access/policy';
@@ -35,6 +35,42 @@ function owningDepartment(scope: AccessScope, folderId: string): string | null {
 }
 
 /**
+ * Loads documents under the access policy (shared by the documents and review repositories). `load` throws NotFound
+ * when the document is invisible or in the trash; `levelOf` answers the same question for another user (reviewer
+ * choice, notification recipients: DMS-NFR-003).
+ */
+export function documentLoader(db: Database = getDb()) {
+  const access = accessRepo(db);
+  async function levelWith(scope: AccessScope, tenantId: string, doc: DocRow): Promise<Level | null> {
+    const [grant] = await db.select({ u: documentGrants.userId }).from(documentGrants)
+      .where(and(eq(documentGrants.tenantId, tenantId), eq(documentGrants.documentId, doc.id), eq(documentGrants.userId, scope.principal.userId))).limit(1);
+    return documentLevel(scope.principal, scope.level(doc.folderId), doc, Boolean(grant));
+  }
+  async function load(ctx: TenantContext, id: string, scope?: AccessScope) {
+    const s = scope ?? await access.scope(ctx);
+    const [doc] = await db.select().from(documents).where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.id, id), isNull(documents.deletedAt))).limit(1);
+    if (!doc) throw new NotFoundError(msg('dokumen'));
+    const level = await levelWith(s, ctx.tenantId, doc);
+    if (!level) throw new NotFoundError(msg('dokumen'));
+    return { doc, level, scope: s };
+  }
+  return {
+    load,
+    async loadAtLeast(ctx: TenantContext, id: string, min: Level) {
+      const r = await load(ctx, id);
+      if (!atLeast(r.level, min)) throw new ForbiddenError(msg('Akses Anda ke dokumen ini tidak cukup untuk tindakan ini.'));
+      return r;
+    },
+    /** Level of another (active) user of the same tenant on a loaded document; null when they may not see it. */
+    async levelOf(tenantId: string, userId: string, doc: DocRow): Promise<Level | null> {
+      const [u] = await db.select({ role: users.role, isActive: users.isActive }).from(users).where(and(eq(users.tenantId, tenantId), eq(users.id, userId))).limit(1);
+      if (!u?.isActive) return null;
+      return levelWith(await access.scope({ tenantId, userId, role: u.role }), tenantId, doc);
+    },
+  };
+}
+
+/**
  * Documents and their files (DMS-FR-007/008/013). Every read and write is decided by the access policy
  * (`documentLevel`, `visibleDocumentsSql`); documents the caller may not see behave as non-existent.
  */
@@ -54,22 +90,7 @@ export function documentsRepo(db: Database = getDb()) {
     if (l.usedBytes + size > l.quotaBytes) throw new DomainError(msg('Kuota penyimpanan organisasi tidak cukup untuk file ini.'));
   }
 
-  /** Loads one document with the caller's level; NotFound when invisible or in the trash. */
-  async function load(ctx: TenantContext, id: string, scope?: AccessScope) {
-    const s = scope ?? await access.scope(ctx);
-    const [doc] = await db.select().from(documents).where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.id, id), isNull(documents.deletedAt))).limit(1);
-    if (!doc) throw new NotFoundError(msg('dokumen'));
-    const [grant] = await db.select({ u: documentGrants.userId }).from(documentGrants)
-      .where(and(eq(documentGrants.tenantId, ctx.tenantId), eq(documentGrants.documentId, id), eq(documentGrants.userId, ctx.userId))).limit(1);
-    const level = documentLevel(s.principal, s.level(doc.folderId), doc, Boolean(grant));
-    if (!level) throw new NotFoundError(msg('dokumen'));
-    return { doc, level, scope: s };
-  }
-  async function loadAtLeast(ctx: TenantContext, id: string, min: Level) {
-    const r = await load(ctx, id);
-    if (!atLeast(r.level, min)) throw new ForbiddenError(msg('Akses Anda ke dokumen ini tidak cukup untuk tindakan ini.'));
-    return r;
-  }
+  const { load, loadAtLeast } = documentLoader(db);
 
   /** Reads an uploaded object and checks owner, size, quota and type (from the content). Caller deletes it on failure. */
   async function ingest(ctx: TenantContext, key: string, fileName: string) {
@@ -174,16 +195,21 @@ export function documentsRepo(db: Database = getDb()) {
         .innerJoin(users, and(eq(users.tenantId, documents.tenantId), eq(users.id, documents.ownerId)))
         .leftJoin(departments, and(eq(departments.tenantId, documents.tenantId), eq(departments.id, documents.departmentId)))
         .where(eq(documents.id, doc.id));
-      const uploader = sql<string>`(select name from ${users} u where u.tenant_id = ${documentVersions.tenantId} and u.id = ${documentVersions.uploadedBy})`;
+      const nameOf = (col: SQLWrapper) => sql<string | null>`(select name from ${users} u where u.tenant_id = ${documentVersions.tenantId} and u.id = ${col})`;
+      const uploader = nameOf(documentVersions.uploadedBy);
       const all = (await db.select({
         id: documentVersions.id, versionNo: documentVersions.versionNo, fileName: documentVersions.fileName, mimeType: documentVersions.mimeType,
         sizeBytes: documentVersions.sizeBytes, status: documentVersions.status, changeNote: documentVersions.changeNote, uploadedBy: documentVersions.uploadedBy,
-        uploaderName: uploader, createdAt: documentVersions.createdAt, restoredFrom: documentVersions.restoredFrom, hasText: sql<boolean>`exists (select 1 from ${documentTexts} t where t.tenant_id = ${documentVersions.tenantId} and t.version_id = ${documentVersions.id})`,
+        uploaderName: uploader, createdAt: documentVersions.createdAt, restoredFrom: documentVersions.restoredFrom,
+        submittedBy: documentVersions.submittedBy, submittedAt: documentVersions.submittedAt, reviewerId: documentVersions.reviewerId, reviewerName: nameOf(documentVersions.reviewerId),
+        decidedByName: nameOf(documentVersions.decidedBy), decidedAt: documentVersions.decidedAt, decisionNote: documentVersions.decisionNote, hasText: sql<boolean>`exists (select 1 from ${documentTexts} t where t.tenant_id = ${documentVersions.tenantId} and t.version_id = ${documentVersions.id})`,
       }).from(documentVersions).where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, doc.id))).orderBy(desc(documentVersions.versionNo)));
       const open = all.find((v) => (OPEN as readonly string[]).includes(v.status));
       const versions = all.filter((v) => versionVisible(level, v, ctx.userId));
       const tags = await tagsOf(doc.id, ctx.tenantId);
       const contribute = atLeast(level, 'contribute');
+      const [follow] = await db.select({ u: documentFollowers.userId }).from(documentFollowers)
+        .where(and(eq(documentFollowers.tenantId, ctx.tenantId), eq(documentFollowers.documentId, doc.id), eq(documentFollowers.userId, ctx.userId))).limit(1);
       const can = {
         edit: contribute,
         changeConfidentiality: atLeast(level, 'manage') || doc.ownerId === ctx.userId && contribute,
@@ -191,10 +217,19 @@ export function documentsRepo(db: Database = getDb()) {
         restore: (v: { id: string; status: string }) => contribute && !open && !(OPEN as readonly string[]).includes(v.status) && v.id !== doc.currentVersionId,
         discard: (v: { status: string; versionNo: number; uploadedBy: string }) => v.status === 'draft' && v.versionNo > 1 && contribute && (v.uploadedBy === ctx.userId || atLeast(level, 'manage')),
       };
+      // DMS-FR-011: what the caller may do with the open version (the review repository re-checks every rule).
+      const openShown = open && versions.some((v) => v.id === open.id) ? open : null;
+      const review = {
+        submit: !!openShown && openShown.status === 'draft' && contribute && (openShown.uploadedBy === ctx.userId || atLeast(level, 'manage')),
+        withdraw: !!openShown && openShown.status === 'in_review' && (openShown.submittedBy === ctx.userId || openShown.uploadedBy === ctx.userId),
+        decide: !!openShown && openShown.status === 'in_review' && openShown.reviewerId === ctx.userId && atLeast(level, 'manage'),
+        reassign: !!openShown && openShown.status === 'in_review' && seesEverything(ctx),
+      };
       const folder = scope.folders.get(doc.folderId)!;
       return {
         ...doc, ...meta!, level, versions, tags,
-        openVersionNo: open && versions.some((v) => v.id === open.id) ? open.versionNo : null,
+        openVersionNo: openShown?.versionNo ?? null,
+        openVersion: openShown, following: Boolean(follow), review,
         can: {
           edit: can.edit, changeConfidentiality: can.changeConfidentiality, newVersion: can.newVersion,
           restore: versions.filter(can.restore).map((v) => v.id), discard: versions.filter(can.discard).map((v) => v.id),
@@ -335,7 +370,7 @@ export function documentsRepo(db: Database = getDb()) {
         await tx.delete(documentTags).where(and(eq(documentTags.tenantId, ctx.tenantId), eq(documentTags.documentId, id)));
         if (after.tags.length) await tx.insert(documentTags).values(after.tags.map((tag) => ({ tenantId: ctx.tenantId, documentId: id, tag })));
         await tx.update(documentVersions).set({ metadata: after })
-          .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, id), eq(documentVersions.status, 'draft')));
+          .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, id), inArray(documentVersions.status, [...OPEN])));
         await audit(tx, ctx, 'document.update', 'document', id, { number: doc.number, title: after.title, fields: changes.map((c) => c.field) });
       });
       return { changed: true };

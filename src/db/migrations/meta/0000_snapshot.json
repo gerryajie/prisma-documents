@@ -1,5 +1,5 @@
 {
-  "id": "2ddb8796-dbbb-4d82-98ea-2d30a5ad357c",
+  "id": "bb1744f5-bd5b-4e89-992c-444a242d05e0",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -878,6 +878,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "submitted_by": {
+          "name": "submitted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewer_id": {
+          "name": "reviewer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "decided_by": {
           "name": "decided_by",
           "type": "uuid",
@@ -995,6 +1007,12 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "reviewer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
           "isUnique": false,
@@ -1062,6 +1080,36 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "document_versions_submitted_by_fk": {
+          "name": "document_versions_submitted_by_fk",
+          "tableFrom": "document_versions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "tenant_id",
+            "submitted_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "document_versions_reviewer_fk": {
+          "name": "document_versions_reviewer_fk",
+          "tableFrom": "document_versions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "tenant_id",
+            "reviewer_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1101,6 +1149,14 @@
         "document_versions_not_self_decided": {
           "name": "document_versions_not_self_decided",
           "value": "\"document_versions\".\"decided_by\" IS NULL OR \"document_versions\".\"decided_by\" <> \"document_versions\".\"uploaded_by\""
+        },
+        "document_versions_not_self_reviewed": {
+          "name": "document_versions_not_self_reviewed",
+          "value": "\"document_versions\".\"reviewer_id\" IS NULL OR \"document_versions\".\"reviewer_id\" <> \"document_versions\".\"uploaded_by\""
+        },
+        "document_versions_review_consistent": {
+          "name": "document_versions_review_consistent",
+          "value": "\"document_versions\".\"status\" <> 'in_review' OR (\"document_versions\".\"reviewer_id\" IS NOT NULL AND \"document_versions\".\"submitted_by\" IS NOT NULL AND \"document_versions\".\"submitted_at\" IS NOT NULL)"
         },
         "document_versions_restored_from_older": {
           "name": "document_versions_restored_from_older",

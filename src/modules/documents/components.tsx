@@ -1,7 +1,7 @@
 'use client';
 
-import { History, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Bell, BellOff, Check, History, Send, Trash2, Undo2, UserRoundCog, X } from 'lucide-react';
+import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { EditEntityButton, EntityForm, type FieldsRenderer } from '@/components/ui/entity';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
@@ -9,7 +9,10 @@ import { ConfirmDialog, Dialog, DialogContent, DialogTrigger } from '@/component
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n/client';
 import type { Confidentiality } from '@/modules/access/policy';
-import { discardDraftAction, restoreVersionAction, updateMetadataAction } from './actions';
+import {
+  approveVersionAction, discardDraftAction, reassignReviewerAction, rejectVersionAction, restoreVersionAction, setFollowingAction, submitReviewAction, updateMetadataAction,
+  withdrawReviewAction,
+} from './actions';
 import { CONFIDENTIALITY, CONFIDENTIALITY_HINT, CONFIDENTIALITY_LABEL } from './schema';
 
 export interface MetadataInitial {
@@ -85,5 +88,106 @@ export function DiscardDraftButton({ documentId, versionId, versionNo }: { docum
         if (res.error) toast({ tone: 'error', title: t('Gagal'), description: res.error });
         else toast({ tone: 'success', title: t('Draf versi {v} dibuang', { v: versionNo }) });
       }} />
+  );
+}
+
+// ---- review (DMS-FR-011/020) ---------------------------------------------------------------------------------------
+type Reviewer = { id: string; name: string; isDefault: boolean };
+
+/** A dialog button around one form (the trigger is a normal button with an icon and a label). */
+function FormDialogButton({ label, icon, title, description, action, initial, fields, submitLabel, success, testId, variant = 'outline' }: {
+  label: string; icon: React.ReactNode; title: string; description?: string; action: Parameters<typeof EntityForm>[0]['action']; initial: Record<string, unknown>;
+  fields: FieldsRenderer; submitLabel: string; success: string; testId: string; variant?: 'outline' | 'primary' | 'danger';
+}) {
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button variant={variant} data-testid={testId}>{icon} {label}</Button></DialogTrigger>
+      <DialogContent title={title} description={description}>
+        <EntityForm action={action} initial={initial} fields={fields} submitLabel={submitLabel} onDone={() => { setOpen(false); toast({ tone: 'success', title: success }); }} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function reviewerFields(reviewers: Reviewer[]): FieldsRenderer {
+  return function ReviewerFields({ errors: e, val }) {
+    const t = useT();
+    return (
+      <Field label={t('Peninjau')} error={e.reviewerId} required hint={t('Hanya yang punya hak Kelola atas dokumen ini dan bukan pengunggah versinya.')}>
+        {(p) => <Select {...p} name="reviewerId" defaultValue={val('reviewerId')}>
+          <option value="">{t('Pilih…')}</option>{reviewers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </Select>}
+      </Field>
+    );
+  };
+}
+
+export function SubmitReviewButton({ documentId, versionId, versionNo, reviewers }: { documentId: string; versionId: string; versionNo: number; reviewers: Reviewer[] }) {
+  const t = useT();
+  return <FormDialogButton label={t('Ajukan tinjauan')} icon={<Send />} variant="primary" testId="submit-review" title={t('Ajukan versi {v} untuk ditinjau', { v: versionNo })}
+    description={t('Peninjau mendapat notifikasi. Versi yang berlaku sekarang tetap dipakai sampai versi ini disetujui.')}
+    action={submitReviewAction.bind(null, documentId, versionId)} initial={{ reviewerId: reviewers.find((r) => r.isDefault)?.id ?? '' }}
+    fields={reviewerFields(reviewers)} submitLabel={t('Ajukan')} success={t('Versi {v} diajukan untuk ditinjau', { v: versionNo })} />;
+}
+
+export function ReassignReviewerButton({ documentId, versionId, reviewers, currentId }: { documentId: string; versionId: string; reviewers: Reviewer[]; currentId: string | null }) {
+  const t = useT();
+  return <FormDialogButton label={t('Ganti peninjau')} icon={<UserRoundCog />} testId="reassign-reviewer" title={t('Ganti peninjau')}
+    action={reassignReviewerAction.bind(null, documentId, versionId)} initial={{ reviewerId: currentId ?? '' }}
+    fields={reviewerFields(reviewers)} submitLabel={t('Simpan')} success={t('Peninjau diganti')} />;
+}
+
+export function ApproveVersionButton({ documentId, versionId, versionNo }: { documentId: string; versionId: string; versionNo: number }) {
+  const t = useT();
+  const fields: FieldsRenderer = ({ errors: e, val }) => (
+    <Field label={t('Catatan (opsional)')} error={e.note}>{(p) => <Textarea {...p} name="note" rows={3} defaultValue={val('note')} maxLength={500} />}</Field>
+  );
+  return <FormDialogButton label={t('Setujui')} icon={<Check />} variant="primary" testId="approve-version" title={t('Setujui versi {v}?', { v: versionNo })}
+    description={t('Versi ini menjadi versi berlaku; versi berlaku sebelumnya menjadi Digantikan. Keputusan tidak dapat dibatalkan.')}
+    action={approveVersionAction.bind(null, documentId, versionId)} initial={{}} fields={fields} submitLabel={t('Setujui')} success={t('Versi {v} disetujui dan berlaku', { v: versionNo })} />;
+}
+
+export function RejectVersionButton({ documentId, versionId, versionNo }: { documentId: string; versionId: string; versionNo: number }) {
+  const t = useT();
+  const fields: FieldsRenderer = ({ errors: e, val }) => (
+    <Field label={t('Alasan penolakan')} error={e.reason} required hint={t('Dikirim ke pengunggah dan pengaju, dan tercatat di riwayat versi.')}>
+      {(p) => <Textarea {...p} name="reason" rows={3} defaultValue={val('reason')} maxLength={500} autoFocus />}
+    </Field>
+  );
+  return <FormDialogButton label={t('Tolak')} icon={<X />} variant="danger" testId="reject-version" title={t('Tolak versi {v}', { v: versionNo })}
+    description={t('Versi yang berlaku sekarang tetap dipakai. Pengunggah dapat mengunggah versi perbaikan.')}
+    action={rejectVersionAction.bind(null, documentId, versionId)} initial={{}} fields={fields} submitLabel={t('Tolak')} success={t('Versi {v} ditolak', { v: versionNo })} />;
+}
+
+export function WithdrawReviewButton({ documentId, versionId, versionNo }: { documentId: string; versionId: string; versionNo: number }) {
+  const t = useT();
+  const { toast } = useToast();
+  return (
+    <ConfirmDialog title={t('Tarik kembali pengajuan versi {v}?', { v: versionNo })} description={t('Versi kembali menjadi draf dan peninjau tidak perlu memutuskannya lagi.')} confirmLabel={t('Tarik kembali')}
+      trigger={<Button variant="outline" data-testid="withdraw-review"><Undo2 /> {t('Tarik kembali')}</Button>}
+      onConfirm={async () => {
+        const res = await withdrawReviewAction(documentId, versionId);
+        if (res.error) toast({ tone: 'error', title: t('Gagal'), description: res.error });
+        else toast({ tone: 'success', title: t('Pengajuan ditarik kembali') });
+      }} />
+  );
+}
+
+/** DMS-FR-020: follow a document to hear when a new version takes effect. */
+export function FollowButton({ documentId, following }: { documentId: string; following: boolean }) {
+  const t = useT();
+  const { toast } = useToast();
+  const [busy, start] = useTransition();
+  return (
+    <Button variant="outline" loading={busy} aria-pressed={following} data-testid="follow-document"
+      onClick={() => start(async () => {
+        const res = await setFollowingAction(documentId, !following);
+        if (res.error) toast({ tone: 'error', title: t('Gagal'), description: res.error });
+        else toast({ tone: 'success', title: following ? t('Berhenti mengikuti dokumen') : t('Anda mengikuti dokumen ini') });
+      })}>
+      {following ? <><BellOff /> {t('Berhenti mengikuti')}</> : <><Bell /> {t('Ikuti')}</>}
+    </Button>
   );
 }

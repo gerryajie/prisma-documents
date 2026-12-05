@@ -6,7 +6,8 @@ import { requireTenantContext } from '@/modules/auth/context';
 import { storageDriver } from '@/modules/files/storage';
 import { domainFailure, invalid, type FormState } from '@/modules/shared/form-state';
 import { documentsRepo } from './repository';
-import { metadataInput, newDocumentInput, newVersionInput, prepareUploadInput, restoreVersionInput } from './schema';
+import { reviewRepo } from '@/modules/reviews/repository';
+import { approveInput, metadataInput, newDocumentInput, newVersionInput, prepareUploadInput, rejectInput, restoreVersionInput, reviewerInput } from './schema';
 
 export type PrepareUploadResult = { ok: true; key: string; driver: 'blob' | 'local'; maxBytes: number } | { ok: false; error: string };
 
@@ -33,7 +34,7 @@ export async function createDocumentAction(_: FormState, form: FormData): Promis
 }
 
 const uuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
-const refresh = (documentId: string) => revalidatePath(`/documents/${documentId}`);
+const refresh = (documentId: string) => { revalidatePath(`/documents/${documentId}`); revalidatePath('/reviews'); };
 
 /** DMS-FR-009 step 1 of a new version (before the browser uploads). */
 export async function prepareVersionUploadAction(documentId: string, fileName: string, size: number): Promise<PrepareUploadResult> {
@@ -78,5 +79,57 @@ export async function updateMetadataAction(documentId: string, _: FormState, for
   if (!parsed.success) return invalid(parsed.error, form);
   try { await documentsRepo().updateMetadata(ctx, documentId, parsed.data); } catch (err) { return domainFailure(err, form); }
   refresh(documentId);
+  return { ok: true };
+}
+
+// ---- review (DMS-FR-011/020) ---------------------------------------------------------------------------------------
+export async function submitReviewAction(documentId: string, versionId: string, _: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  const parsed = reviewerInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error, form);
+  try { await reviewRepo().submit(ctx, versionId, parsed.data.reviewerId); } catch (err) { return domainFailure(err, form); }
+  refresh(documentId);
+  return { ok: true };
+}
+
+export async function reassignReviewerAction(documentId: string, versionId: string, _: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  const parsed = reviewerInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error, form);
+  try { await reviewRepo().reassign(ctx, versionId, parsed.data.reviewerId); } catch (err) { return domainFailure(err, form); }
+  refresh(documentId);
+  return { ok: true };
+}
+
+export async function withdrawReviewAction(documentId: string, versionId: string): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  try { await reviewRepo().withdraw(ctx, versionId); } catch (err) { return domainFailure(err); }
+  refresh(documentId);
+  return { ok: true };
+}
+
+export async function approveVersionAction(documentId: string, versionId: string, _: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  const parsed = approveInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error, form);
+  try { await reviewRepo().approve(ctx, versionId, parsed.data.note ?? null); } catch (err) { return domainFailure(err, form); }
+  refresh(documentId);
+  return { ok: true };
+}
+
+export async function rejectVersionAction(documentId: string, versionId: string, _: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  const parsed = rejectInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error, form);
+  try { await reviewRepo().reject(ctx, versionId, parsed.data.reason); } catch (err) { return domainFailure(err, form); }
+  refresh(documentId);
+  return { ok: true };
+}
+
+export async function setFollowingAction(documentId: string, on: boolean): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  if (!uuid(documentId)) return { error: 'invalid' };
+  try { await reviewRepo().setFollowing(ctx, documentId, on); } catch (err) { return domainFailure(err); }
+  revalidatePath(`/documents/${documentId}`);
   return { ok: true };
 }

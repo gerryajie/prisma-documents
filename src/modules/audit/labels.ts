@@ -22,6 +22,7 @@ const VERB: Record<string, string> = {
   upload: msg('mengunggah'), version_upload: msg('mengunggah versi'), version_restore: msg('memulihkan versi'), compare: msg('membandingkan versi'), view: msg('melihat'), download: msg('mengunduh'),
   move: msg('memindahkan'), rename: msg('mengganti nama'), access_change: msg('mengubah akses'), archive: msg('mengarsipkan'), unarchive: msg('membuka arsip'),
   trash: msg('memindahkan ke sampah'), restore: msg('memulihkan'), purge: msg('menghapus permanen'), draft_delete: msg('menghapus draf'),
+  withdraw: msg('menarik kembali pengajuan'), reviewer_change: msg('mengganti peninjau'),
 };
 
 export type AuditTone = 'success' | 'brand' | 'danger' | 'cyan' | 'warning';
@@ -30,6 +31,7 @@ const TONE: Record<string, AuditTone> = {
   role_change: 'warning', deactivate: 'danger', reactivate: 'success', password_reset: 'warning', password_change: 'brand', department_change: 'brand',
   upload: 'success', version_upload: 'success', version_restore: 'warning', compare: 'cyan', view: 'cyan', download: 'cyan', move: 'brand', rename: 'brand',
   access_change: 'warning', archive: 'warning', unarchive: 'success', trash: 'danger', restore: 'success', purge: 'danger', draft_delete: 'danger',
+  withdraw: 'warning', reviewer_change: 'brand',
 };
 
 /** 'document.archive' -> { verb: 'mengarsipkan', tone: 'warning' }. Unknown actions fall back to the raw code. */

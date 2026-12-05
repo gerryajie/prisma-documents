@@ -1,6 +1,6 @@
 # PROGRESS: Prisma Documents (app #6)
 
-**Last checkpoint:** 2026-12-05 (D0–D4 done, on GitHub `gerryajie/prisma-documents`, main)
+**Last checkpoint:** 2026-12-05 (D0–D5 done, on GitHub `gerryajie/prisma-documents`, main)
 
 ## Current objective
 Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owner answers 2026-12-05) and ADR-0002, trilingual (D-035): folders with access control, numbered documents with versions and a single-reviewer approval, full-text search, expiry, trash, audit, and AI per document through the Prisma AI Gateway (never for confidential documents). Files in a private Vercel Blob store (DMS-Q-002). No integrations in the MVP (DMS-Q-004).
@@ -11,9 +11,10 @@ Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owne
 - D2 Folders and access policy: folder tree, owning department, move/rename/delete rules, grants per department or user with inheritance and role cap, one access-policy module with SQL/function parity tests (46 tests, E2E 16/16)
 - D3 Storage, upload, preview and download: local and private-Blob storage with presigned direct uploads, content-sniffed types, size and quota, sha256, text extraction, numbered draft documents with tags, PDF/image/text preview and audited short-lived downloads; readers never see drafts (55 tests, E2E 17/17)
 - D4 Versions: new version with a required change note, restore an older version as a new draft, discard a draft, metadata edit with per-version metadata records, compare two versions (metadata and text diff), all audited (62 tests, E2E 18/18)
+- D5 Review workflow: submit to one eligible reviewer, approve (supersedes the previous version) or reject with a reason, withdraw, reassign (owner/admin), "Tinjauan saya" with nav badge, notifications to reviewer, uploader, owner and followers under the access policy, follow a document (66 tests, E2E 20/20)
 
 ## Next exact task
-D5 Review workflow (D5.1 Draf → Ditinjau → Berlaku / Ditolak with one reviewer who is not the uploader; then replace the E2E shortcut `approveInLocalDb`).
+D6 Search (D6.1 full-text search over title, number, tags, metadata and content with filters, under the access policy).
 
 ## Open items
 - Not verifiable before D12: whether private Blob links open PDFs inline for the preview (local driver does). If not, previews must be streamed through the app instead (small change in `/api/files`).

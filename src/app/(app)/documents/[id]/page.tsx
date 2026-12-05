@@ -1,4 +1,4 @@
-import { Download, FilePlus2, FileText, GitCompareArrows } from 'lucide-react';
+import { ClipboardCheck, Download, Eye, FilePlus2, FileText, GitCompareArrows } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge, Card, CardHeader, CardTitle, EmptyState } from '@/components/ui/display';
@@ -8,9 +8,13 @@ import { DetailHeader, InfoCard } from '@/components/ui/page-parts';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { getT } from '@/i18n/server';
 import { requireTenantContext } from '@/modules/auth/context';
-import { DiscardDraftButton, EditMetadataButton, RestoreVersionButton } from '@/modules/documents/components';
+import {
+  ApproveVersionButton, DiscardDraftButton, EditMetadataButton, FollowButton, ReassignReviewerButton, RejectVersionButton, RestoreVersionButton, SubmitReviewButton,
+  WithdrawReviewButton,
+} from '@/modules/documents/components';
 import { formatBytes } from '@/modules/documents/format';
 import { documentsRepo } from '@/modules/documents/repository';
+import { reviewRepo } from '@/modules/reviews/repository';
 import { CONFIDENTIALITY_LABEL, STATUS_LABEL, VERSION_STATUS_LABEL, type DocumentStatus } from '@/modules/documents/schema';
 import { categoryLabel } from '@/modules/org/defaults';
 import { NotFoundError } from '@/modules/shared/policy';
@@ -22,7 +26,7 @@ const VERSION_TONE: Record<string, 'neutral' | 'cyan' | 'success' | 'warning'> =
 async function load(id: string) {
   const ctx = await requireTenantContext();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  try { return await documentsRepo().get(ctx, id); } catch (err) { if (err instanceof NotFoundError) notFound(); throw err; }
+  try { return { ctx, ...await documentsRepo().get(ctx, id) }; } catch (err) { if (err instanceof NotFoundError) notFound(); throw err; }
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -30,15 +34,18 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: `${doc.number} · ${doc.title}` };
 }
 
-/** DMS-FR-007/009/013: metadata, version history, preview and download of one document. */
-export default async function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
-  const doc = await load((await params).id);
+/** DMS-FR-007/009/011/013: metadata, review, version history, preview and download of one document. */
+export default async function DocumentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+  const { ctx, ...doc } = await load((await params).id);
+  const wanted = (await searchParams).v;
+  const open = doc.openVersion;
+  const reviewers = open && (doc.review.submit || doc.review.reassign) ? await reviewRepo().reviewerOptions(ctx, open.id) : [];
   const t = await getT();
   const date = new Intl.DateTimeFormat(t.intl, { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
   const dateTime = new Intl.DateTimeFormat(t.intl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
   const day = (d: string | null) => (d ? date.format(new Date(`${d}T00:00:00+07:00`)) : '—');
-  // Preview the version in force; before the first approval, the newest version the caller may see.
-  const shown = doc.versions.find((v) => v.id === doc.currentVersionId) ?? doc.versions[0];
+  // Preview the version asked for (`?v=`), else the version in force, else the newest version the caller may see.
+  const shown = doc.versions.find((v) => v.id === wanted) ?? doc.versions.find((v) => v.id === doc.currentVersionId) ?? doc.versions[0];
   const src = shown ? `/api/files/${shown.id}?mode=view` : null;
   const kind = shown?.mimeType.startsWith('image/') ? 'image' : shown && (shown.mimeType === 'application/pdf' || shown.mimeType.startsWith('text/')) ? 'frame' : 'none';
 
@@ -56,8 +63,35 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
           {doc.can.edit && <EditMetadataButton documentId={doc.id} canChangeConfidentiality={doc.can.changeConfidentiality} initial={{
             title: doc.title, description: doc.description, confidentiality: doc.confidentiality, effectiveDate: doc.effectiveDate, expiryDate: doc.expiryDate, tags: doc.tags.join(', '),
           }} />}
+          <FollowButton documentId={doc.id} following={doc.following} />
           {doc.can.newVersion && <Button asChild><Link href={`/documents/${doc.id}/versions/new`}><FilePlus2 /> {t('Unggah versi baru')}</Link></Button>}
         </>} />
+
+      {open && <Card className="mb-6" data-testid="review-panel">
+        <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden="true" />
+            <div className="text-sm">
+              {open.status === 'draft'
+                ? <p className="font-medium">{t('Draf versi {v} belum diajukan untuk ditinjau.', { v: open.versionNo })}</p>
+                : <p className="font-medium">{open.reviewerId === ctx.userId
+                  ? t('Versi {v} menunggu keputusan Anda.', { v: open.versionNo })
+                  : t('Versi {v} menunggu tinjauan {name}.', { v: open.versionNo, name: open.reviewerName ?? '—' })}</p>}
+              <p className="text-muted">{open.status === 'in_review' && open.submittedAt
+                ? t('Diajukan {date}. Versi yang berlaku sekarang tetap dipakai sampai versi ini disetujui.', { date: dateTime.format(open.submittedAt) })
+                : open.versionNo > 1 || doc.currentVersionId ? t('Versi yang berlaku sekarang tetap dipakai sampai versi ini disetujui.') : t('Pembaca baru dapat melihat dokumen ini setelah versi pertamanya disetujui.')}</p>
+              {doc.review.submit && reviewers.length === 0 && <p className="mt-1 text-warning">{t('Belum ada peninjau yang memenuhi syarat: perlu Pemilik, Admin, atau manajer dengan hak Kelola atas folder ini selain pengunggah.')}</p>}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {shown?.id !== open.id && <Button asChild variant="ghost"><Link href={`/documents/${doc.id}?v=${open.id}`} data-testid="preview-open"><Eye /> {t('Pratinjau versi {v}', { v: open.versionNo })}</Link></Button>}
+            {doc.review.submit && reviewers.length > 0 && <SubmitReviewButton documentId={doc.id} versionId={open.id} versionNo={open.versionNo} reviewers={reviewers} />}
+            {doc.review.withdraw && <WithdrawReviewButton documentId={doc.id} versionId={open.id} versionNo={open.versionNo} />}
+            {doc.review.reassign && <ReassignReviewerButton documentId={doc.id} versionId={open.id} reviewers={reviewers} currentId={open.reviewerId} />}
+            {doc.review.decide && <><RejectVersionButton documentId={doc.id} versionId={open.id} versionNo={open.versionNo} /><ApproveVersionButton documentId={doc.id} versionId={open.id} versionNo={open.versionNo} /></>}
+          </div>
+        </div>
+      </Card>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
@@ -80,11 +114,13 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
               <TBody>
                 {doc.versions.map((v, i) => { const prev = doc.versions[i + 1]; const cmpLabel = prev ? t('Bandingkan versi {a} dengan {b}', { a: prev.versionNo, b: v.versionNo }) : ''; return (
                   <TR key={v.id} data-testid="version-row">
-                    <TD className="tabular font-medium">v{v.versionNo}</TD>
+                    <TD className="tabular font-medium"><Link href={`/documents/${doc.id}?v=${v.id}`} className="hover:underline" aria-label={t('Pratinjau versi {v}', { v: v.versionNo })} aria-current={shown?.id === v.id ? 'true' : undefined}>v{v.versionNo}</Link></TD>
                     <TD>
                       <p className="break-all">{v.fileName}</p>
                       <p className="text-xs text-muted">{formatBytes(t, v.sizeBytes)}{v.restoredFrom ? ` · ${t('Dipulihkan dari versi {v}', { v: v.restoredFrom })}` : ''}</p>
                       {v.changeNote && <p className="mt-1 whitespace-pre-line text-sm" data-testid="change-note">{v.changeNote}</p>}
+                      {v.decidedByName && (v.status === 'rejected' || v.decisionNote) && <p className={`mt-1 whitespace-pre-line text-xs ${v.status === 'rejected' ? 'text-danger' : 'text-muted'}`} data-testid="decision-note">
+                        {v.status === 'rejected' ? t('Ditolak oleh {name}', { name: v.decidedByName }) : t('Disetujui oleh {name}', { name: v.decidedByName })}{v.decisionNote ? `: ${v.decisionNote}` : ''}</p>}
                     </TD>
                     <TD className="hidden whitespace-nowrap text-muted md:table-cell">{v.uploaderName}<br /><span className="text-xs">{dateTime.format(v.createdAt)}</span></TD>
                     <TD><Badge tone={VERSION_TONE[v.status] ?? 'neutral'}>{t(VERSION_STATUS_LABEL[v.status] ?? v.status)}</Badge></TD>

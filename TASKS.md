@@ -33,8 +33,8 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D4.2 Compare two versions: metadata changes and text diff (DMS-FR-010)
 
 ## D5: Review workflow
-- [ ] D5.1 Draf → Ditinjau → Berlaku / Ditolak with one reviewer, reason on reject, supersede the previous effective version (DMS-FR-011); replace `approveInLocalDb` in `scripts/e2e.mjs` (D4 step) with approval in the browser
-- [ ] D5.2 "Tinjauan saya" queue with nav badge (DMS-FR-018); notifications and bell (DMS-FR-019); follow a document (DMS-FR-020)
+- [x] D5.1 Draf → Ditinjau → Berlaku / Ditolak with one reviewer, reason on reject, supersede the previous effective version; withdraw and reassign; E2E reviews in the browser (DMS-FR-011, DMS-D-015)
+- [x] D5.2 "Tinjauan saya" queue with nav badge (DMS-FR-018); notifications and bell (DMS-FR-019); follow a document (DMS-FR-020)
 
 ## D6: Search
 - [ ] D6.1 Full-text search over title, number, tags, metadata and content with filters, under the access policy (DMS-FR-014)

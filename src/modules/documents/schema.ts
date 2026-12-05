@@ -58,6 +58,13 @@ export const metadataInput = z.object({
 }).refine((v) => !v.effectiveDate || !v.expiryDate || v.expiryDate >= v.effectiveDate, { path: ['expiryDate'], message: msg('Tanggal kedaluwarsa tidak boleh sebelum tanggal berlaku.') });
 export type MetadataInput = z.infer<typeof metadataInput>;
 
+/** DMS-FR-011 review inputs. */
+export const reviewerInput = z.object({ reviewerId: z.uuid(msg('Pilih peninjau.')) });
+export const approveInput = z.object({ note: optionalText(500) });
+export const rejectInput = z.object({
+  reason: z.string().trim().min(3, msg('Isi alasan penolakan, minimal 3 karakter.')).max(500, msg('Alasan maksimal 500 karakter.')),
+});
+
 /** Labels of the metadata fields, for the comparison and the audit log. */
 export const METADATA_LABEL: Record<string, string> = {
   title: msg('Judul'), description: msg('Deskripsi'), confidentiality: msg('Kerahasiaan'),

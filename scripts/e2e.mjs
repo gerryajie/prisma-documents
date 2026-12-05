@@ -4,8 +4,7 @@
  *   CHROME=/usr/bin/google-chrome node scripts/e2e.mjs [screenshotDir]
  * Uses throwaway accounts (e2e-<timestamp>@example.test) in the configured database.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3111', OUT = process.argv[2] ?? '.e2e-shots';
@@ -252,32 +251,51 @@ await step('documents (D3): upload with progress, numbered draft, preview, downl
   await page.goto(`${BASE}/settings/audit`, { waitUntil: 'load' });
   await page.waitForFunction((n) => (document.querySelector('main')?.innerText.match(new RegExp(n, 'g')) ?? []).length >= 3, { timeout: 15000 }, number); // upload, download, view
 });
-/**
- * Approves a version straight in the local database, for the version steps until D5 builds the review workflow
- * (TASKS D5.1 replaces this with approval in the browser). Refuses anything but a localhost database.
- */
-async function approveInLocalDb(number, versionNo, approverEmail) {
-  let url = process.env.DATABASE_URL;
-  if (!url) url = (readFileSync('.env.local', 'utf8').split('\n').find((l) => l.startsWith('DATABASE_URL=')) ?? '').slice('DATABASE_URL='.length).trim();
-  if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) throw new Error('approveInLocalDb: not a local database');
-  const { Client } = createRequire(import.meta.url)('pg');
-  const c = new Client({ connectionString: url }); await c.connect();
-  try {
-    const { rows: [u] } = await c.query('select id, tenant_id from users where email = $1', [approverEmail]);
-    const { rows: [v] } = await c.query('select v.id, v.document_id from document_versions v join documents d on d.tenant_id = v.tenant_id and d.id = v.document_id where d.tenant_id = $1 and d.number = $2 and v.version_no = $3', [u.tenant_id, number, versionNo]);
-    await c.query("update document_versions set status = 'superseded' where tenant_id = $1 and document_id = $2 and status = 'approved'", [u.tenant_id, v.document_id]);
-    await c.query("update document_versions set status = 'approved', decided_by = $1, decided_at = now() where id = $2", [u.id, v.id]);
-    await c.query('update documents set current_version_id = $1 where id = $2', [v.id, v.document_id]);
-  } finally { await c.end(); }
+// Budi Hartono (manager) reviews from his own browser session (DMS-FR-011). He needs Kelola on Keuangan for that.
+let budi = null;
+async function budiPage() {
+  if (budi) return budi;
+  const ctx = await browser.createBrowserContext(); const p = await ctx.newPage(); await p.setViewport({ width: 1440, height: 900 });
+  await p.goto(`${BASE}/login`, { waitUntil: 'networkidle0' });
+  await p.type('input[name=email]', mgrEmail); await p.type('input[name=password]', 'budi-password-456'); await p.click('button[type=submit]');
+  await p.waitForFunction(() => location.pathname === '/dashboard', { timeout: 15000 });
+  budi = p; return p;
 }
+const dialogSelect = async (p, name, text) => p.select(`[role=dialog] select[name=${name}]`, await p.$eval(`[role=dialog] select[name=${name}]`, (s, x) => [...s.options].find((o) => o.textContent === x).value, text));
+/** Dewi submits the open version to Budi; Budi finds it in "Tinjauan saya" (nav badge) and decides it. */
+async function submitToBudi(versionNo) {
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=submit-review]'); await page.click('[data-testid=submit-review]');
+  await page.waitForSelector('[role=dialog] select[name=reviewerId]'); await dialogSelect(page, 'reviewerId', 'Budi Hartono'); await submitDialog();
+  await page.waitForFunction((v) => !document.querySelector('[role=dialog]') && document.querySelector('[data-testid=review-panel]')?.innerText.includes(`Versi ${v} menunggu tinjauan Budi Hartono`), { timeout: 15000 }, versionNo);
+  const p = await budiPage();
+  await p.goto(`${BASE}/reviews`, { waitUntil: 'load' });
+  await p.waitForFunction(() => document.querySelector('[data-testid="badge-/reviews"]')?.textContent.startsWith('1'), { timeout: 15000 });
+  await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.click('[data-testid=review-row] a')]);
+  await p.waitForFunction((v) => document.querySelector('[data-testid=review-panel]')?.innerText.includes(`Versi ${v} menunggu keputusan Anda`) && document.querySelector('main')?.innerText.includes(`Pratinjau versi ${v}\n`), { timeout: 15000 }, versionNo);
+  return p;
+}
+async function reviewAndApprove(versionNo) {
+  const p = await submitToBudi(versionNo);
+  await waitHydrated(p, '[data-testid=approve-version]'); await p.click('[data-testid=approve-version]');
+  await p.waitForSelector('[role=dialog] form'); await p.click('[role=dialog] button[type=submit]');
+  await p.waitForFunction(() => !document.querySelector('[role=dialog]') && !document.querySelector('[data-testid=review-panel]') && document.querySelector('[data-testid=document-status]')?.textContent === 'Berlaku', { timeout: 15000 });
+}
+await step('reviews (D5): the owner gives Budi Kelola on Keuangan so he can review there', async () => {
+  await page.goto(`${BASE}/folders`, { waitUntil: 'load' }); await openFolder(page, 'Keuangan');
+  await waitHydrated(page, 'button[aria-label="Aksi akses Budi Hartono"]'); await page.click('button[aria-label="Aksi akses Budi Hartono"]');
+  await page.waitForSelector('[role=menuitem]');
+  await page.$$eval('[role=menuitem]', (items) => items.find((i) => i.textContent.trim() === 'Kelola').click());
+  await page.waitForFunction(() => document.querySelector('[data-testid=grant-row]')?.innerText.includes('Kelola'), { timeout: 15000 });
+});
 await step('versions (D4): metadata edit, new version with a required note, compare, restore and discard', async () => {
   const { samplePdf } = await import('./sample-files.ts');
   const rows = () => page.$$eval('[data-testid=version-row]', (trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, ' ')));
   await page.goto(d3.url, { waitUntil: 'load' });
   await page.waitForSelector('[data-testid=open-version-note]'); // version 1 is still a draft: no new version yet
   if (await page.evaluate(() => [...document.querySelectorAll('main a')].some((a) => a.textContent.includes('Unggah versi baru')))) throw new Error('new version offered while a draft is open');
-  await approveInLocalDb(d3.number, 1, mgrEmail);
-  await page.reload({ waitUntil: 'load' });
+  await reviewAndApprove(1);
+  await page.goto(d3.url, { waitUntil: 'load' });
   await waitText(page, 'Berlaku');
   // Metadata: version 1 is decided, so its recorded metadata stays; the next version records the new title.
   await openDialog('Ubah');
@@ -305,7 +323,7 @@ await step('versions (D4): metadata edit, new version with a required note, comp
     && [...document.querySelectorAll('[data-testid=text-diff] tr[data-diff=add]')].some((tr) => tr.innerText.includes('lima tahun')), { timeout: 15000 });
   await page.screenshot({ path: `${OUT}/versions-compare.png`, fullPage: true });
   // Restore v1 as v3 once v2 is in force, then discard that draft again.
-  await approveInLocalDb(d3.number, 2, mgrEmail);
+  await reviewAndApprove(2);
   await page.goto(d3.url, { waitUntil: 'load' });
   await waitHydrated(page, '[data-testid=restore-version]');
   await page.click('[data-testid=restore-version]');
@@ -323,6 +341,32 @@ await step('versions (D4): metadata edit, new version with a required note, comp
   await page.waitForFunction(() => !document.querySelector('[role=alertdialog]') && document.querySelectorAll('[data-testid=version-row]').length === 2, { timeout: 15000 });
   await page.goto(`${BASE}/settings/audit?entity=document`, { waitUntil: 'load' });
   for (const x of ['membandingkan versi', 'memulihkan versi', 'menghapus draf', 'mengunggah versi', 'Judul, Tanggal kedaluwarsa']) await waitText(page, x);
+});
+await step('reviews (D5): reject with a required reason, the uploader is notified, follow, audit', async () => {
+  // Restore v1 again as v3, submit it to Budi; he rejects it (a reason is required) and follows the document.
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=restore-version]'); await page.click('[data-testid=restore-version]');
+  await page.waitForSelector('[role=dialog] textarea[name=changeNote]'); await submitDialog();
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]') && document.querySelectorAll('[data-testid=version-row]').length === 3, { timeout: 15000 });
+  const p = await submitToBudi(3);
+  await waitHydrated(p, '[data-testid=reject-version]'); await p.click('[data-testid=reject-version]');
+  await p.waitForSelector('[role=dialog] textarea[name=reason]'); await p.click('[role=dialog] button[type=submit]');
+  await p.waitForFunction(() => document.querySelector('[role=dialog] [aria-invalid=true]'), { timeout: 15000 });
+  await p.type('[role=dialog] textarea[name=reason]', 'Pakai versi 2 yang sudah memuat aturan bukti');
+  await p.click('[role=dialog] button[type=submit]');
+  await p.waitForFunction(() => !document.querySelector('[role=dialog]') && document.querySelector('[data-testid=decision-note]')?.innerText.includes('Ditolak oleh Budi Hartono: Pakai versi 2'), { timeout: 15000 });
+  if (await p.$('[data-testid="badge-/reviews"]')) throw new Error('review badge still shown');
+  await waitHydrated(p, '[data-testid=follow-document]'); await p.click('[data-testid=follow-document]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=follow-document]')?.getAttribute('aria-pressed') === 'true', { timeout: 15000 });
+  await p.screenshot({ path: `${OUT}/review-rejected.png`, fullPage: true });
+  // Dewi: notification with the reason; the version in force is still v2.
+  await page.goto(`${BASE}/notifications`, { waitUntil: 'load' });
+  await waitText(page, 'Budi Hartono menolak versi 3'); await waitText(page, 'Pakai versi 2 yang sudah memuat aturan bukti'); await waitText(page, 'Budi Hartono menyetujui versi 2');
+  await page.goto(d3.url, { waitUntil: 'load' });
+  if ((await page.$eval('[data-testid=document-status]', (el) => el.textContent)) !== 'Berlaku') throw new Error('document no longer effective');
+  await page.goto(`${BASE}/settings/audit?entity=document`, { waitUntil: 'load' });
+  for (const x of ['mengajukan', 'menyetujui', 'menolak', 'Peninjau: Budi Hartono']) await waitText(page, x);
+  await budi.browserContext().close(); budi = null;
 });
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });

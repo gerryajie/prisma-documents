@@ -31,7 +31,9 @@ function change(t: Translator, action: string, d: Record<string, unknown> | null
     case 'user.create': return join(str(d.role) && `${t('Peran')} ${t(ROLE_LABEL[d.role as Role] ?? (d.role as string))}`, str(d.department));
     case 'user.department_change': return `${str(d.from) ?? t('Tanpa departemen')} → ${str(d.to) ?? t('Tanpa departemen')}`;
     case 'user.role_change': return `${t(ROLE_LABEL[d.from as Role] ?? String(d.from))} → ${t(ROLE_LABEL[d.to as Role] ?? String(d.to))}`;
-    case 'document.upload': case 'document.version_upload': case 'document.view': case 'document.download': case 'document.submit':
+    case 'document.submit': case 'document.reviewer_change': return join(version, str(d.reviewer) && t('Peninjau: {name}', { name: str(d.reviewer)! }));
+    case 'document.withdraw': return version;
+    case 'document.upload': case 'document.version_upload': case 'document.view': case 'document.download':
     case 'document.approve': case 'document.draft_delete':
       return join(version, str(d.fileName), str(d.reason));
     case 'document.version_restore': return join(version, typeof d.from === 'number' ? t('dari versi {v}', { v: d.from }) : null, str(d.reason));

@@ -7,7 +7,7 @@ export interface NotificationView {
 /** Headline and second line of a notification in the user's language (DMS-FR-019). Details hold labels only. */
 export function describeNotification(t: Translator, n: NotificationView): { title: string; detail: string | null } {
   const d = n.details ?? {};
-  const s = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '');
+  const s = (k: string) => (typeof d[k] === 'string' || typeof d[k] === 'number' ? String(d[k]) : '');
   const actor = n.actorName ?? t('Seseorang');
   const doc = [s('number'), s('title')].filter(Boolean).join(' · ') || null;
   switch (n.kind) {

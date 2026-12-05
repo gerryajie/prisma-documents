@@ -59,7 +59,7 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D11.1 Gates, E2E, `scripts/sweep.mjs` adapted to DMS (pages × widths × themes, EN/ZH text, access probes as non-admin users over HTML, RSC payload, preview and download links)
 
 ## Final: finalisation (Product Owner, 2026-12-05: "dikerjakan di finalisasi akhir")
-- [ ] F.1 Fix the add-user role-select reset (DMS-D-009) in CRM, Inventory, Procurement, Projects and HR (commit, push, deploy per app)
+- [x] F.1 Fix the add-user role-select reset (DMS-D-009) in CRM, Inventory, Procurement, Projects and HR (commit, push, deploy per app): CRM 4dc9161, Inventory d1df486, Procurement 1a4c8bd, Projects 4d37a3a, HR 7333ec0
 - [ ] F.2 Product Owner confirms the Terbatas rule (DMS-D-011: Terbatas = at least Kontribusi on the folder) or gives another one
 
 ## D12: Deploy (approved by the Product Owner 2026-12-06)

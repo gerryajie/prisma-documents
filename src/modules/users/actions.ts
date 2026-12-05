@@ -1,0 +1,47 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { requireTenantContext } from '@/modules/auth/context';
+import { domainFailure, invalid, type FormState } from '@/modules/shared/form-state';
+import { getT } from '@/i18n/server';
+import { usersRepo } from './repository';
+import { roleInput, userInput } from './schema';
+
+/** Result carrying a one-time temporary password. It is only returned to the acting admin's browser, never logged. */
+export type TempPasswordState = FormState & { tempPassword?: string; email?: string };
+
+export async function createUserAction(_: TempPasswordState, form: FormData): Promise<TempPasswordState> {
+  const ctx = await requireTenantContext();
+  const parsed = userInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error, form);
+  try {
+    const { user, tempPassword } = await usersRepo().create(ctx, parsed.data);
+    revalidatePath('/settings/users');
+    return { ok: true, tempPassword, email: user.email };
+  } catch (err) { return domainFailure(err, form); }
+}
+
+export async function changeRoleAction(id: string, role: string): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  const parsed = roleInput.safeParse({ role });
+  if (!parsed.success) return { error: (await getT())('Peran tidak valid.') };
+  try { await usersRepo().changeRole(ctx, id, parsed.data.role); } catch (err) { return domainFailure(err); }
+  revalidatePath('/settings/users');
+  return { ok: true };
+}
+
+export async function setActiveAction(id: string, active: boolean): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  try { await usersRepo().setActive(ctx, id, active); } catch (err) { return domainFailure(err); }
+  revalidatePath('/settings/users');
+  return { ok: true };
+}
+
+export async function resetPasswordAction(id: string): Promise<TempPasswordState> {
+  const ctx = await requireTenantContext();
+  try {
+    const { tempPassword } = await usersRepo().resetPassword(ctx, id);
+    revalidatePath('/settings/users');
+    return { ok: true, tempPassword };
+  } catch (err) { return domainFailure(err); }
+}

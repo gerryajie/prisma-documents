@@ -1,0 +1,61 @@
+# TASKS: Prisma Documents (app #6, D-045)
+
+Legend: `[ ]` pending · `[x]` completed · `[!]` blocked
+Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-PRD-DMS-001 v0.6; DMS-Q-001..004 answered 2026-12-05). Template: ADR-0002, copied from `prisma-hr` (DMS-D-001).
+
+## D0: Scaffold from the HR template
+- [x] D0.1 2026-12-05: tracked HR files copied (no secrets); HR domain, pages, tests and migrations removed (DMS-D-001).
+- [x] D0.2 Renamed: package, branding "Prisma Documents" with the slate badge (DMS-D-004, icons via `make-app-icons.py documents`), cookies `dms_session`/`dms_locale`, Gateway app id `document-management`, roles "Admin"/"Manajer"/"Staf", local DBs `prisma_documents(_test)`, port 3111, provisioning script for `svc-documents` writing to `documents-production.env` (DMS-D-003).
+- [x] D0.3 Schema (`src/db/schema.ts`, migration 0000): tenant settings (max file size, storage quota), departments, users with department, folders (tree, depth ≤ 5, department owner), folder grants (department or user; Lihat/Kontribusi/Kelola), categories (code), document counters, documents (number, metadata, confidentiality, effective/expiry dates, current version, archive, trash), document versions (status flow, sha256, storage key under the tenant prefix, one open version, no self-decision), extracted texts with a generated Indonesian + English `tsvector`, document grants, tags, followers, notifications, audit (DMS-D-005, DMS-D-006).
+- [x] D0.4 Organisation master data reused from the template and adapted: departments (blocked delete when used), categories with the eight PRD defaults created at registration (DMS-FR-006), settings for max file size and quota (DMS-FR-026); admin-only pages; audit labels and descriptions for DMS actions; notification kinds; DMS copy on the sign-in side panel; placeholder dashboard; 92 strings translated (EN, 中文).
+- [x] D0.5 Gates: typecheck, lint, 36 tests (incl. new tenant-integrity suite with case-insensitive names and FTS stems), build, E2E 14/14 (auth, i18n, users, staff restrictions, departments, categories, settings, audit, mobile, dark).
+- [ ] D0.6 GitHub repo `gerryajie/prisma-documents` (created by the Product Owner), then push `main`.
+
+## D1: Users and departments
+- [ ] D1.1 Department on users (add, change, list filter) (DMS-FR-003); managers see their own department's members
+- [ ] D1.2 Demo team departments shown on the users page; tests and E2E step
+
+## D2: Folders and access policy
+- [ ] D2.1 Folder tree: create, rename, move (≤ 5 levels, no cycles), delete when empty (DMS-FR-005)
+- [ ] D2.2 Folder grants per department or user (Lihat, Kontribusi, Kelola), inherited down the tree (DMS-FR-012)
+- [ ] D2.3 One server policy function for folder and document access (role, grants, confidentiality, document grants) with exhaustive unit tests (DMS-NFR-003)
+
+## D3: Storage, upload, preview and download
+- [ ] D3.1 Storage adapter: local filesystem (dev/test) and Vercel Blob private store (production), keys `<tenant>/<document>/<version>` (DMS-NFR-001/002)
+- [ ] D3.2 Upload with drag-and-drop and progress, content-sniffed file types, size limit and quota, sha256, document number (DMS-FR-007/008)
+- [ ] D3.3 Text extraction (PDF, DOCX, XLSX, PPTX, TXT, CSV) into `document_texts`
+- [ ] D3.4 Preview (PDF, images, text) and short-lived downloads after the access check, both audited (DMS-FR-013)
+
+## D4: Versions
+- [ ] D4.1 New version with a required change note; version history; restore an older version as a new draft (DMS-FR-009)
+- [ ] D4.2 Compare two versions: metadata changes and text diff (DMS-FR-010)
+
+## D5: Review workflow
+- [ ] D5.1 Draf → Ditinjau → Berlaku / Ditolak with one reviewer, reason on reject, supersede the previous effective version (DMS-FR-011)
+- [ ] D5.2 "Tinjauan saya" queue with nav badge (DMS-FR-018); notifications and bell (DMS-FR-019); follow a document (DMS-FR-020)
+
+## D6: Search
+- [ ] D6.1 Full-text search over title, number, tags, metadata and content with filters, under the access policy (DMS-FR-014)
+- [ ] D6.2 Header search for documents and folders (DMS-FR-022, DMS-D-007)
+
+## D7: Lifecycle and dashboard
+- [ ] D7.1 Expiry: "Kedaluwarsa" status, reminders 60/30/7 days (DMS-FR-015)
+- [ ] D7.2 Trash with 30-day restore and permanent delete; archive and unarchive (DMS-FR-016)
+- [ ] D7.3 Dashboard: counts per category and status, waiting for my review, expiring soon, recent documents (DMS-FR-017)
+
+## D8: Audit
+- [ ] D8.1 Audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion (DMS-FR-024)
+
+## D9: AI via the Prisma AI Gateway
+- [ ] D9.1 Summary and questions about one document with quoted sources; never for Rahasia documents (DMS-AI-001/002, DMS-Q-001)
+- [ ] D9.2 Metadata suggestions on upload, change summary between versions, questions over accessible metadata (DMS-AI-003..005)
+
+## D10: Demo data
+- [ ] D10.1 Seed about 60 documents (generated PDF and DOCX files) for the shared demo organisation, versions in every status, grants, expiring documents, audit and notifications (DMS-FR-023)
+
+## D11: Verification
+- [ ] D11.1 Gates, E2E, `scripts/sweep.mjs` adapted to DMS (pages × widths × themes, EN/ZH text, access probes as non-admin users over HTML, RSC payload, preview and download links)
+
+## D12: Deploy (needs Product Owner approval)
+- [ ] D12.1 Vercel project `prisma-documents`, Neon database, private Blob store, production env (Sensitive), Gateway `document-management` tenant_mode = required and the `svc-documents` key (provisioning script run by the Product Owner)
+- [ ] D12.2 Production smoke

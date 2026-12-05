@@ -1,0 +1,146 @@
+@import 'tailwindcss';
+
+/*
+ * Prisma design tokens (UI-UX-BRAND-STANDARDS, D-026).
+ * Brand = the PT Prisma Centra Nusantara logo: deep navy foundation, logo blue/sky/cyan for interaction and
+ * information, the logo's orange triangle as the single warm accent (AI, active state). Neutral surfaces, soft gradients.
+ * Semantic tokens are CSS variables so light/dark share one component vocabulary.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-navy-950: #031630;
+  --color-navy-900: #062148;
+  --color-navy-800: #0a2c5c;
+  --color-navy-700: #0d3a72;
+  --color-navy-600: #134a8c;
+
+  /* PT Prisma Centra Nusantara logo blues (sampled from pcn-mark.png): deep #083d78, blue #066dc0, sky #059ce6, cyan #08c3f4. */
+  --color-brand-800: #083d78;
+  --color-brand-700: #0558a8;
+  --color-brand-600: #066dc0;
+  --color-brand-500: #0a86d8;
+  --color-brand-400: #4fb3f0;
+  --color-brand-300: #8fd0f6;
+  --color-brand-100: #d7ecfb;
+  --color-brand-50: #eef7fd;
+
+  --color-cyan-500: #08b4e8;
+  --color-cyan-400: #08c3f4;
+  --color-cyan-300: #5fd6f8;
+  --color-cyan-100: #d2f3fd;
+
+  /* Logo triangle orange (amber #f6a332 -> orange #ee7933 -> red-orange #e84c25): accents, AI, active state. */
+  --color-ember-50: #fff5eb;
+  --color-ember-100: #fde4c8;
+  --color-ember-300: #f9bf6a;
+  --color-ember-400: #f6a332;
+  --color-ember-500: #ee7933;
+  --color-ember-600: #d9541f;
+  --color-ember-700: #c2410c;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-raised: 0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.06);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(2px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+:root {
+  /* Chart series: logo blue + logo red-orange (contrast >= 3:1 on surfaces; legend + table view always present). */
+  --series-1: #066dc0;
+  --series-2: #e84c25;
+  --background: #f5f8fc;
+  --surface: #ffffff;
+  --surface-muted: #eff4fa;
+  --border: #e0e8f2;
+  --foreground: #0a1e3f;
+  --muted: #526683;
+  --primary: #066dc0;
+  --primary-hover: #0558a8;
+  --primary-foreground: #ffffff;
+  --accent: #08b4e8;
+  --ring: #0a86d8;
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  --sidebar: #062148;
+  --sidebar-deep: #031630;
+  --sidebar-foreground: #c3d2ea;
+  --sidebar-active: #0d3366;
+}
+
+.dark {
+  --series-1: #2a9be6;
+  --series-2: #ee7933;
+  --background: #041128;
+  --surface: #08193a;
+  --surface-muted: #0c2149;
+  --border: #17305e;
+  --foreground: #e6eef9;
+  --muted: #93a6c6;
+  --primary: #1477c9;
+  --primary-hover: #0f6ab8;
+  --primary-foreground: #ffffff;
+  --accent: #08c3f4;
+  --ring: #4fb3f0;
+  --success: #4ade80;
+  --success-soft: #0f2e1f;
+  --warning: #fbbf24;
+  --warning-soft: #33250b;
+  --danger: #f87171;
+  --danger-soft: #3a1414;
+  --sidebar: #031630;
+  --sidebar-deep: #020d1f;
+  --sidebar-foreground: #b4c4de;
+  --sidebar-active: #0b2a55;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-deep: var(--sidebar-deep);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

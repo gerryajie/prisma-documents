@@ -1,0 +1,9 @@
+# Single-package repo; this file only carries pnpm settings.
+# Build-script approvals: esbuild (used by tsx / drizzle-kit) and unrs-resolver (eslint) download platform binaries.
+allowBuilds:
+  esbuild: true
+  unrs-resolver: true
+  sharp: true
+minimumReleaseAgeExclude:
+  - '@neondatabase/serverless@1.2.2'
+  - recharts@3.11.2

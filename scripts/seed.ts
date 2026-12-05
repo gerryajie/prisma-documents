@@ -15,6 +15,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { Database } from '../src/db/client';
 import * as schema from '../src/db/schema';
+import { deleteObject, listObjects, putObject } from '../src/modules/files/storage';
 import { buildDemoData, DEMO_TEAM_EMAILS, DEMO_TENANT_NAME } from './demo-data';
 import { insertDemoData } from './demo-insert';
 import { loadLocalEnv } from './env';
@@ -54,17 +55,28 @@ async function main() {
   const data = buildDemoData(new Date(), await bcrypt.hash(password, 12), undefined, owner);
   const pool = new pg.Pool({ connectionString: url, max: 1, ssl: host.endsWith('.neon.tech') ? { rejectUnauthorized: true } : undefined });
   const db = drizzle(pool, { schema });
+  let previous: { id: string }[] = [];
   try {
-    await db.transaction(async (tx) => {
-      // Previous demo tenant(s): named like the demo org AND containing a fixed demo-team account. A real
-      // organization that merely shares the owner's email is never matched, so it can never be deleted here.
-      const previous = await tx.selectDistinct({ id: schema.tenants.id }).from(schema.tenants)
-        .innerJoin(schema.users, eq(schema.users.tenantId, schema.tenants.id))
-        .where(and(eq(schema.tenants.name, DEMO_TENANT_NAME), inArray(schema.users.email, DEMO_TEAM_EMAILS())));
-      for (const t of previous) await tx.delete(schema.tenants).where(eq(schema.tenants.id, t.id)); // cascades to all tenant data
-      await insertDemoData(tx as unknown as Database, data);
-    });
-    console.log(`[seed] ${DEMO_TENANT_NAME} on ${host}: ${data.users.length} users, ${data.departments.length} departments, ${data.categories.length} categories.`);
+    // Files first (new tenant id, so nothing existing is touched); removed again if the database part fails.
+    for (const f of data.files) await putObject(f.key, f.body, f.contentType);
+    try {
+      await db.transaction(async (tx) => {
+        // Previous demo tenant(s): named like the demo org AND containing a fixed demo-team account. A real
+        // organization that merely shares the owner's email is never matched, so it can never be deleted here.
+        previous = await tx.selectDistinct({ id: schema.tenants.id }).from(schema.tenants)
+          .innerJoin(schema.users, eq(schema.users.tenantId, schema.tenants.id))
+          .where(and(eq(schema.tenants.name, DEMO_TENANT_NAME), inArray(schema.users.email, DEMO_TEAM_EMAILS())));
+        for (const t of previous) await tx.delete(schema.tenants).where(eq(schema.tenants.id, t.id)); // cascades to all tenant data
+        await insertDemoData(tx as unknown as Database, data);
+      });
+    } catch (err) {
+      for (const f of data.files) await deleteObject(f.key);
+      throw err;
+    }
+    // The previous demo tenant's files (its rows are gone with the cascade).
+    let removed = 0;
+    for (const t of previous) for (const o of await listObjects(t.id)) { await deleteObject(o.key); removed++; }
+    console.log(`[seed] ${DEMO_TENANT_NAME} on ${host}: ${data.users.length} users, ${data.folders.length} folders, ${data.documents.length} documents, ${data.versions.length} versions, ${data.files.length} files stored${removed ? `, ${removed} old demo files removed` : ''}.`);
     console.log(`[seed] Demo logins: ${data.users.map((u) => `${u.email} (${u.role})`).join(', ')}. Password: the DEMO_PASSWORD you provided.`);
   } finally {
     await pool.end();

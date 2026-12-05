@@ -53,7 +53,7 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D9.2 Metadata suggestions on upload, change summary between versions, questions over accessible metadata (DMS-AI-003..005)
 
 ## D10: Demo data
-- [ ] D10.1 Seed about 60 documents (generated PDF and DOCX files) for the shared demo organisation, versions in every status, grants, expiring documents, audit and notifications (DMS-FR-023)
+- [x] D10.1 Seed about 60 documents (generated PDF and DOCX files) for the shared demo organisation, versions in every status, grants, expiring documents, audit and notifications (DMS-FR-023)
 
 ## D11: Verification
 - [ ] D11.1 Gates, E2E, `scripts/sweep.mjs` adapted to DMS (pages × widths × themes, EN/ZH text, access probes as non-admin users over HTML, RSC payload, preview and download links)

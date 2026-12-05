@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { del, get, issueSignedToken, list, presignUrl } from '@vercel/blob';
+import { del, get, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
 
 /**
  * Private file storage (DMS-NFR-001/002, DMS-Q-002). Production uses a Vercel Blob **private** store: browsers upload
@@ -87,6 +87,13 @@ export async function writeLocalObject(key: string, body: Uint8Array): Promise<v
   const file = localPath(key);
   await mkdir(/*turbopackIgnore: true*/ path.dirname(file), { recursive: true });
   await writeFile(/*turbopackIgnore: true*/ file, body, { flag: 'wx' }); // never overwrite an existing object
+}
+
+/** Server-side write of a whole object, either driver (demo seed, DMS-FR-023). Never overwrites an existing object. */
+export async function putObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
+  if (storageDriver() === 'local') { await writeLocalObject(key, body); return; }
+  if (!KEY_RE.test(key) || key.includes('..')) throw new Error('Invalid storage key');
+  await put(key, Buffer.from(body), { access: 'private', contentType, addRandomSuffix: false });
 }
 
 /** Local driver only: a stream of the object for the download route. */

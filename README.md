@@ -31,6 +31,8 @@ Local ports used across the Prisma apps: CRM and Inventory 3107, Procurement 310
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 PORT=3111 pnpm start & CHROME=/usr/bin/google-chrome pnpm e2e   # browser E2E against the production build
 ```
+Demo data (DMS-D-020): `DEMO_PASSWORD=... pnpm db:seed` builds the fictional demo organisation (9 users, 67 documents with generated PDF/DOCX files) in the local database and storage, replacing the previous demo and its files.
+
 The AI step of the E2E needs the mock Gateway (`node scripts/mock-ai-gateway.mjs 3199`) and the server started with `AI_GATEWAY_URL=http://localhost:3199 AI_GATEWAY_API_KEY=mock`; without it the step is skipped.
 Integration tests run against the local `*_test` database only; the E2E creates throwaway organizations in the dev database.
 

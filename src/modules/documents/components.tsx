@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, BellOff, Check, History, Send, Trash2, Undo2, UserRoundCog, X } from 'lucide-react';
+import { Bell, BellOff, Check, History, Send, Trash2, Undo2, UserMinus, UserPlus, UserRoundCog, X } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { EditEntityButton, EntityForm, type FieldsRenderer } from '@/components/ui/entity';
@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n/client';
 import type { Confidentiality } from '@/modules/access/policy';
 import {
-  approveVersionAction, discardDraftAction, reassignReviewerAction, rejectVersionAction, restoreVersionAction, setFollowingAction, submitReviewAction, updateMetadataAction,
+  appointUserAction, approveVersionAction, discardDraftAction, unappointUserAction, reassignReviewerAction, rejectVersionAction, restoreVersionAction, setFollowingAction, submitReviewAction, updateMetadataAction,
   withdrawReviewAction,
 } from './actions';
 import { CONFIDENTIALITY, CONFIDENTIALITY_HINT, CONFIDENTIALITY_LABEL } from './schema';
@@ -189,5 +189,39 @@ export function FollowButton({ documentId, following }: { documentId: string; fo
       })}>
       {following ? <><BellOff /> {t('Berhenti mengikuti')}</> : <><Bell /> {t('Ikuti')}</>}
     </Button>
+  );
+}
+
+// ---- direct appointments (DMS-FR-012) ------------------------------------------------------------------------------
+/** Names one user who may read the version in force, whatever their folder access (also for Rahasia). */
+export function AppointUserButton({ documentId, candidates }: { documentId: string; candidates: { id: string; name: string }[] }) {
+  const t = useT();
+  const fields: FieldsRenderer = function AppointFields({ errors: e, val }) {
+    return (
+      <Field label={t('Pengguna')} error={e.userId} required hint={t('Pemilik dan Admin sudah melihat semua dokumen, jadi tidak perlu ditunjuk.')}>
+        {(p) => <Select {...p} name="userId" defaultValue={val('userId')}>
+          <option value="">{t('Pilih…')}</option>{candidates.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </Select>}
+      </Field>
+    );
+  };
+  return <FormDialogButton label={t('Tunjuk pembaca')} icon={<UserPlus />} testId="appoint-user" title={t('Tunjuk pembaca dokumen ini')}
+    description={t('Orang yang ditunjuk dapat membaca versi yang berlaku, juga untuk dokumen Rahasia, tanpa akses ke foldernya.')}
+    action={appointUserAction.bind(null, documentId)} initial={{}} fields={fields} submitLabel={t('Tunjuk')} success={t('Pembaca ditunjuk')} />;
+}
+
+export function RemoveAppointeeButton({ documentId, userId, name }: { documentId: string; userId: string; name: string }) {
+  const t = useT();
+  const { toast } = useToast();
+  const label = t('Cabut penunjukan {name}', { name });
+  return (
+    <ConfirmDialog title={t('Cabut penunjukan {name}?', { name })} description={t('{name} tidak lagi dapat membaca dokumen ini kecuali punya akses ke foldernya.', { name })}
+      confirmLabel={t('Cabut')}
+      trigger={<Button variant="ghost" size="icon" className="text-danger hover:bg-danger-soft hover:text-danger" aria-label={label} title={label} data-testid="remove-appointee"><UserMinus /></Button>}
+      onConfirm={async () => {
+        const res = await unappointUserAction(documentId, userId);
+        if (res.error) toast({ tone: 'error', title: t('Gagal'), description: res.error });
+        else toast({ tone: 'success', title: t('Penunjukan dicabut') });
+      }} />
   );
 }

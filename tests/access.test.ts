@@ -44,7 +44,9 @@ describe('access policy (DMS-FR-012, DMS-D-010)', () => {
     const cases: [Level | null, Confidentiality, boolean, Level | null][] = [
       ['view', 'internal', false, 'view'], [null, 'internal', false, null],
       ['view', 'restricted', false, null], ['contribute', 'restricted', false, 'contribute'],
-      ['manage', 'confidential', false, null], [null, 'confidential', true, 'view'], ['contribute', 'confidential', true, 'contribute'],
+      ['manage', 'confidential', false, null], [null, 'confidential', true, 'view'],
+      // An appointment only lets someone read: never above what the confidentiality allows (DMS-D-018).
+      ['contribute', 'confidential', true, 'view'], ['view', 'restricted', true, 'view'], ['contribute', 'internal', true, 'contribute'],
     ];
     for (const [folder, c, appointed, expected] of cases) expect(documentLevel(p, folder, doc(c), appointed), `${folder}/${c}/${appointed}`).toBe(expected);
     expect(documentLevel(p, null, doc('confidential', 'u'), false)).toBe('view'); // own document

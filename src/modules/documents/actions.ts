@@ -7,7 +7,7 @@ import { storageDriver } from '@/modules/files/storage';
 import { domainFailure, invalid, type FormState } from '@/modules/shared/form-state';
 import { documentsRepo } from './repository';
 import { reviewRepo } from '@/modules/reviews/repository';
-import { approveInput, metadataInput, newDocumentInput, newVersionInput, prepareUploadInput, rejectInput, restoreVersionInput, reviewerInput } from './schema';
+import { appointInput, approveInput, metadataInput, newDocumentInput, newVersionInput, prepareUploadInput, rejectInput, restoreVersionInput, reviewerInput } from './schema';
 
 export type PrepareUploadResult = { ok: true; key: string; driver: 'blob' | 'local'; maxBytes: number } | { ok: false; error: string };
 
@@ -130,6 +130,24 @@ export async function setFollowingAction(documentId: string, on: boolean): Promi
   const ctx = await requireTenantContext();
   if (!uuid(documentId)) return { error: 'invalid' };
   try { await reviewRepo().setFollowing(ctx, documentId, on); } catch (err) { return domainFailure(err); }
+  revalidatePath(`/documents/${documentId}`);
+  return { ok: true };
+}
+
+// ---- direct appointments (DMS-FR-012) ------------------------------------------------------------------------------
+export async function appointUserAction(documentId: string, _: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  const parsed = appointInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error, form);
+  try { await documentsRepo().appoint(ctx, documentId, parsed.data.userId); } catch (err) { return domainFailure(err, form); }
+  revalidatePath(`/documents/${documentId}`);
+  return { ok: true };
+}
+
+export async function unappointUserAction(documentId: string, userId: string): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  if (!uuid(documentId) || !uuid(userId)) return { error: 'invalid' };
+  try { await documentsRepo().unappoint(ctx, documentId, userId); } catch (err) { return domainFailure(err); }
   revalidatePath(`/documents/${documentId}`);
   return { ok: true };
 }

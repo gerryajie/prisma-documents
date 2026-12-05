@@ -61,6 +61,8 @@ export type MetadataInput = z.infer<typeof metadataInput>;
 
 /** DMS-FR-011 review inputs. */
 export const reviewerInput = z.object({ reviewerId: z.uuid(msg('Pilih peninjau.')) });
+/** DMS-FR-012 direct appointment on one document. */
+export const appointInput = z.object({ userId: z.uuid(msg('Pilih pengguna.')) });
 export const approveInput = z.object({ note: optionalText(500) });
 export const rejectInput = z.object({
   reason: z.string().trim().min(3, msg('Isi alasan penolakan, minimal 3 karakter.')).max(500, msg('Alasan maksimal 500 karakter.')),

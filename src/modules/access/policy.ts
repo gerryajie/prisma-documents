@@ -61,7 +61,8 @@ export function folderLevels(p: Principal, folders: FolderNode[], grants: Folder
 
 /**
  * Level on one document (DMS-FR-012): Internal follows the folder, Terbatas needs at least Kontribusi on the folder,
- * Rahasia only owner/admin. The document's owner always sees it; users appointed on the document see it once it has
+ * Rahasia only owner/admin. The document's owner always sees it; users appointed on the document read it (Lihat, or
+ * what the confidentiality already gives them) once it has
  * an effective version (DMS-D-011). A document without an effective version (only drafts so far) is for Kontribusi
  * and up, because readers only see effective documents (PRD §9).
  */
@@ -71,10 +72,9 @@ export function documentLevel(p: Principal, folderLevel: Level | null | undefine
   if (doc.ownerId === p.userId) return maxLevel(folderLevel, 'view');
   const contributor = atLeast(folderLevel, 'contribute');
   if (!doc.currentVersionId && !contributor) return null;
-  if (appointed) return maxLevel(folderLevel, 'view');
-  if (doc.confidentiality === 'confidential') return null;
-  if (doc.confidentiality === 'restricted') return contributor ? folderLevel! : null;
-  return folderLevel ?? null;
+  const base = doc.confidentiality === 'confidential' ? null : doc.confidentiality === 'restricted' ? (contributor ? folderLevel! : null) : folderLevel ?? null;
+  // An appointment only lets someone read (DMS-D-018): it never lifts them above what the confidentiality allows.
+  return appointed ? maxLevel(base, 'view') : base;
 }
 
 /** Effective and replaced versions are for every reader; drafts, reviews and rejections for Kontribusi+ and the uploader. */

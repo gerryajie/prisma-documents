@@ -1,4 +1,4 @@
-import { Archive, CalendarX2, ClipboardCheck, Download, Eye, FilePlus2, FileText, GitCompareArrows } from 'lucide-react';
+import { Archive, CalendarX2, ClipboardCheck, Download, Eye, FilePlus2, FileText, GitCompareArrows, UserCheck } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge, Card, CardHeader, CardTitle, EmptyState } from '@/components/ui/display';
@@ -9,7 +9,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { getT } from '@/i18n/server';
 import { requireTenantContext } from '@/modules/auth/context';
 import {
-  ApproveVersionButton, DiscardDraftButton, EditMetadataButton, FollowButton, ReassignReviewerButton, RejectVersionButton, RestoreVersionButton, SubmitReviewButton,
+  AppointUserButton, ApproveVersionButton, DiscardDraftButton, RemoveAppointeeButton, EditMetadataButton, FollowButton, ReassignReviewerButton, RejectVersionButton, RestoreVersionButton, SubmitReviewButton,
   WithdrawReviewButton,
 } from '@/modules/documents/components';
 import { STATUS_TONE, formatBytes } from '@/modules/documents/format';
@@ -18,7 +18,11 @@ import { documentsRepo } from '@/modules/documents/repository';
 import { reviewRepo } from '@/modules/reviews/repository';
 import { CONFIDENTIALITY_LABEL, STATUS_LABEL, VERSION_STATUS_LABEL } from '@/modules/documents/schema';
 import { categoryLabel } from '@/modules/org/defaults';
-import { NotFoundError } from '@/modules/shared/policy';
+import { NotFoundError, canManageUsers } from '@/modules/shared/policy';
+import { describeChange } from '@/modules/audit/describe';
+import { describeAction } from '@/modules/audit/labels';
+import { auditListParams, auditRepo } from '@/modules/audit/repository';
+import { ROLE_LABEL } from '@/components/layout/nav';
 
 const CONF_TONE = { internal: 'neutral', restricted: 'warning', confidential: 'danger' } as const;
 const VERSION_TONE: Record<string, 'neutral' | 'cyan' | 'success' | 'warning'> = { draft: 'neutral', in_review: 'cyan', approved: 'success', rejected: 'warning', superseded: 'neutral' };
@@ -39,8 +43,12 @@ export default async function DocumentPage({ params, searchParams }: { params: P
   const { ctx, ...doc } = await load((await params).id);
   const wanted = (await searchParams).v;
   const open = doc.openVersion;
-  const reviewers = open && (doc.review.submit || doc.review.reassign) ? await reviewRepo().reviewerOptions(ctx, open.id) : [];
-  const t = await getT();
+  const [reviewers, appointees, activity, t] = await Promise.all([
+    open && (doc.review.submit || doc.review.reassign) ? reviewRepo().reviewerOptions(ctx, open.id) : [],
+    doc.can.appoint ? documentsRepo().appointees(ctx, doc.id) : null,
+    canManageUsers(ctx) ? auditRepo().list(ctx, auditListParams.parse({ document: doc.id }), 6, { changesOnly: true }) : null,
+    getT(),
+  ]);
   const date = new Intl.DateTimeFormat(t.intl, { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
   const dateTime = new Intl.DateTimeFormat(t.intl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
   const day = (d: string | null) => (d ? date.format(new Date(`${d}T00:00:00+07:00`)) : '—');
@@ -161,6 +169,34 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             [t('Tag'), doc.tags.length ? <span className="flex flex-wrap gap-1">{doc.tags.map((x) => <Badge key={x} tone="neutral">{x}</Badge>)}</span> : '—'],
           ]} />
           {doc.description && <Card><CardHeader><CardTitle>{t('Deskripsi')}</CardTitle></CardHeader><p className="whitespace-pre-line border-t px-5 py-4 text-sm">{doc.description}</p></Card>}
+          {appointees && <Card data-testid="appointees">
+            <CardHeader className="items-center"><CardTitle>{t('Ditunjuk langsung')}</CardTitle>
+              {appointees.candidates.length > 0 && <AppointUserButton documentId={doc.id} candidates={appointees.candidates} />}</CardHeader>
+            <p className="border-t px-5 py-3 text-xs text-muted">{doc.currentVersionId
+              ? t('Dapat membaca versi yang berlaku tanpa akses ke folder, juga bila dokumen Rahasia.')
+              : t('Dapat membaca dokumen ini setelah versi pertamanya disetujui, tanpa akses ke folder.')}</p>
+            {appointees.rows.length === 0
+              ? <p className="border-t px-5 py-3 text-sm text-muted">{t('Belum ada yang ditunjuk.')}</p>
+              : <ul className="divide-y border-t">{appointees.rows.map((a) => (
+                <li key={a.userId} className="flex items-center justify-between gap-2 px-5 py-2" data-testid="appointee-row">
+                  <span className="flex min-w-0 items-center gap-2 text-sm"><UserCheck className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                    <span className="truncate">{a.name}</span><span className="text-xs text-muted">{t(ROLE_LABEL[a.role])}</span>
+                    {!a.isActive && <Badge tone="neutral">{t('Nonaktif')}</Badge>}</span>
+                  <RemoveAppointeeButton documentId={doc.id} userId={a.userId} name={a.name} />
+                </li>
+              ))}</ul>}
+          </Card>}
+          {activity && <Card data-testid="document-activity">
+            <CardHeader className="items-center"><CardTitle>{t('Aktivitas')}</CardTitle>
+              <Link href={`/settings/audit?document=${doc.id}`} className="text-sm font-medium text-brand-600 hover:underline dark:text-cyan-300">{t('Log audit')}</Link></CardHeader>
+            <p className="border-t px-5 py-2 text-xs text-muted">{t('Perubahan terakhir. Pratinjau dan unduhan ada di log audit.')}</p>
+            <ul className="divide-y border-t">{activity.rows.map((r) => { const change = describeChange(t, r.action, r.details); return (
+              <li key={r.id} className="px-5 py-2.5 text-sm">
+                <p><span className="font-medium">{r.actorName ?? t('Sistem')}</span> {t(describeAction(r.action).verb)}</p>
+                <p className="text-xs text-muted">{change ? `${change} · ` : ''}{dateTime.format(r.createdAt)}</p>
+              </li>
+            ); })}</ul>
+          </Card>}
         </div>
       </div>
     </>

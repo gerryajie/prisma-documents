@@ -1,6 +1,6 @@
 # PROGRESS: Prisma Documents (app #6)
 
-**Last checkpoint:** 2026-12-06 (D0–D7 done, on GitHub `gerryajie/prisma-documents`, main)
+**Last checkpoint:** 2026-12-06 (D0–D8 done, on GitHub `gerryajie/prisma-documents`, main)
 
 ## Current objective
 Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owner answers 2026-12-05) and ADR-0002, trilingual (D-035): folders with access control, numbered documents with versions and a single-reviewer approval, full-text search, expiry, trash, audit, and AI per document through the Prisma AI Gateway (never for confidential documents). Files in a private Vercel Blob store (DMS-Q-002). No integrations in the MVP (DMS-Q-004).
@@ -14,9 +14,10 @@ Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owne
 - D5 Review workflow: submit to one eligible reviewer, approve (supersedes the previous version) or reject with a reason, withdraw, reassign (owner/admin), "Tinjauan saya" with nav badge, notifications to reviewer, uploader, owner and followers under the access policy, follow a document (66 tests, E2E 20/20)
 - D6 Search: full-text search in Indonesian and English over the text in force plus number, title, tags and description, highlighted snippets, "Semua dokumen" list with filters (category, folder with subfolders, status, confidentiality, owner, date range), sorts and paging, header search for documents and folders, all under the access policy (70 tests, E2E 21/21)
 - D7 Lifecycle and dashboard: Kedaluwarsa and Diarsipkan statuses, expiry reminders 60/30/7 days to the document owner, archive/unarchive (frozen while archived), trash with 30-day restore, permanent delete by owner/admin, automatic purge and orphan-upload cleanup, dashboard with category × status counts, expiring soon, my reviews, recent documents and storage (75 tests, E2E 22/22)
+- D8 Audit: audit log filters by activity, user and date, per document or organisation-wide; activity card on the document page; direct appointment of readers on a document (also Rahasia), audited; appointees only read (policy fix) (78 tests, E2E 23/23)
 
 ## Next exact task
-D8 Audit (D8.1 audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion).
+D9 AI via the Prisma AI Gateway (D9.1 summary and questions about one document with quoted sources; never for Rahasia documents).
 
 ## Open items
 - Not verifiable before D12: whether private Blob links open PDFs inline for the preview (local driver does). If not, previews must be streamed through the app instead (small change in `/api/files`).

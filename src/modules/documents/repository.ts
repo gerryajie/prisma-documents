@@ -131,6 +131,15 @@ export function documentsRepo(db: Database = getDb()) {
     return { doc: doc!, hasOpen: Boolean(open) };
   }
 
+  /** Active staff and managers other than the document owner (owner/admin already see every document). */
+  const appointable = (ctx: TenantContext, doc: DocRow) => db.select({ id: users.id, name: users.name }).from(users)
+    .where(and(eq(users.tenantId, ctx.tenantId), eq(users.isActive, true), inArray(users.role, ['manager', 'staff']), ne(users.id, doc.ownerId))).orderBy(asc(users.name));
+  async function requireAppointer(ctx: TenantContext, id: string) {
+    const { doc, level } = await load(ctx, id);
+    if (!atLeast(level, 'manage') && doc.ownerId !== ctx.userId) throw new ForbiddenError(msg('Hanya pemilik dokumen atau yang punya hak Kelola yang dapat menunjuk pembaca.'));
+    return doc;
+  }
+
   return {
     limits,
 
@@ -237,6 +246,7 @@ export function documentsRepo(db: Database = getDb()) {
       const openShown = open && versions.some((v) => v.id === open.id) ? open : null;
       const manage = atLeast(level, 'manage');
       const lifecycle = {
+        appoint: manage || doc.ownerId === ctx.userId,
         archive: manage && !doc.archivedAt && !!doc.currentVersionId && !open,
         unarchive: manage && !!doc.archivedAt,
         trash: (manage || doc.ownerId === ctx.userId) && (!doc.currentVersionId || !!doc.archivedAt) && open?.status !== 'in_review',
@@ -512,6 +522,45 @@ export function documentsRepo(db: Database = getDb()) {
       const folders = [...scope.levels.keys()].map((id) => ({ id, label: label(id) })).sort((a, b) => a.label.localeCompare(b.label, 'id'));
       const owners = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.tenantId, ctx.tenantId)).orderBy(asc(users.name));
       return { folders, owners };
+    },
+
+    /**
+     * DMS-FR-012 direct appointments: named users read the version in force whatever their folder access (also for
+     * Rahasia). Managed by Kelola or the document owner; null for anyone else. Owner/admin see everything anyway and
+     * are not offered; neither is the document owner.
+     */
+    async appointees(ctx: TenantContext, id: string) {
+      const { doc, level } = await load(ctx, id);
+      if (!atLeast(level, 'manage') && doc.ownerId !== ctx.userId) return null;
+      const [rows, people] = await Promise.all([
+        db.select({ userId: users.id, name: users.name, role: users.role, isActive: users.isActive }).from(documentGrants)
+          .innerJoin(users, and(eq(users.tenantId, documentGrants.tenantId), eq(users.id, documentGrants.userId)))
+          .where(and(eq(documentGrants.tenantId, ctx.tenantId), eq(documentGrants.documentId, doc.id))).orderBy(asc(users.name)),
+        appointable(ctx, doc),
+      ]);
+      const taken = new Set(rows.map((r) => r.userId));
+      return { rows, candidates: people.filter((u) => !taken.has(u.id)) };
+    },
+
+    async appoint(ctx: TenantContext, id: string, userId: string) {
+      const doc = await requireAppointer(ctx, id);
+      const person = (await appointable(ctx, doc)).find((u) => u.id === userId);
+      if (!person) throw new DomainError(msg('Pilih pengguna aktif selain Pemilik, Admin, dan pemilik dokumen.'));
+      await db.transaction(async (tx) => {
+        const [row] = await tx.insert(documentGrants).values({ tenantId: ctx.tenantId, documentId: doc.id, userId }).onConflictDoNothing().returning({ u: documentGrants.userId });
+        if (row) await audit(tx, ctx, 'document.access_change', 'document', doc.id, { number: doc.number, title: doc.title, principal: person.name, level: 'view', change: 'grant' });
+      });
+    },
+
+    async unappoint(ctx: TenantContext, id: string, userId: string) {
+      const doc = await requireAppointer(ctx, id);
+      await db.transaction(async (tx) => {
+        const [row] = await tx.delete(documentGrants)
+          .where(and(eq(documentGrants.tenantId, ctx.tenantId), eq(documentGrants.documentId, doc.id), eq(documentGrants.userId, userId))).returning({ u: documentGrants.userId });
+        if (!row) return;
+        const [u] = await tx.select({ name: users.name }).from(users).where(and(eq(users.tenantId, ctx.tenantId), eq(users.id, userId)));
+        await audit(tx, ctx, 'document.access_change', 'document', doc.id, { number: doc.number, title: doc.title, principal: u?.name ?? null, from: 'view', change: 'revoke' });
+      });
     },
 
     /** Folders where the caller may upload (Kontribusi and up), labelled with their visible path. */

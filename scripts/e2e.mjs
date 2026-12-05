@@ -433,6 +433,42 @@ await step('lifecycle (D7): expiry reminder and dashboard, archive, trash and re
   await page.goto(`${BASE}/settings/audit?entity=document`, { waitUntil: 'load' });
   for (const x of ['mengarsipkan', 'memindahkan ke sampah', 'membuka arsip']) await waitText(page, x);
 });
+await step('audit (D8): direct appointment on a Rahasia document, activity card, audit filters', async () => {
+  const setConfidentiality = async (label) => {
+    await page.goto(d3.url, { waitUntil: 'load' });
+    await openDialog('Ubah'); await dialogSelect(page, 'confidentiality', label); await submitDialog();
+    await page.waitForFunction(() => !document.querySelector('[role=dialog]'), { timeout: 15000 });
+  };
+  // Rahasia: Budi (manager with Kelola on Keuangan) no longer sees it, until Dewi appoints him on the document.
+  await setConfidentiality('Rahasia');
+  const p = await budiPage();
+  await p.goto(d3.url, { waitUntil: 'load' }); await waitText(p, 'Data tidak ditemukan');
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=appoint-user]'); await page.click('[data-testid=appoint-user]');
+  await page.waitForSelector('[role=dialog] select[name=userId]'); await dialogSelect(page, 'userId', 'Budi Hartono'); await submitDialog();
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]') && document.querySelector('[data-testid=appointee-row]')?.innerText.includes('Budi Hartono'), { timeout: 15000 });
+  await p.goto(d3.url, { waitUntil: 'load' }); await p.waitForSelector('[data-testid=document-number]', { timeout: 15000 });
+  if (await p.$('[data-testid=appointees]') || await p.$('[data-testid=document-activity]')) throw new Error('appointee sees appointments or the audit trail');
+  await page.waitForFunction(() => document.querySelector('[data-testid=document-activity]')?.innerText.includes('mengubah akses'), { timeout: 15000 });
+  await page.screenshot({ path: `${OUT}/document-appointed.png`, fullPage: true });
+  await waitHydrated(page, '[data-testid=remove-appointee]'); await page.click('[data-testid=remove-appointee]');
+  await page.waitForSelector('[role=alertdialog]');
+  await page.$$eval('[role=alertdialog] button', (bs) => bs.find((b) => b.textContent.trim() === 'Cabut').click());
+  await page.waitForFunction(() => !document.querySelector('[role=alertdialog]') && !document.querySelector('[data-testid=appointee-row]'), { timeout: 15000 });
+  await p.goto(d3.url, { waitUntil: 'load' }); await waitText(p, 'Data tidak ditemukan');
+  await setConfidentiality('Internal');
+  await p.goto(d3.url, { waitUntil: 'load' }); await p.waitForSelector('[data-testid=document-number]', { timeout: 15000 });
+  await budi.browserContext().close(); budi = null;
+  // The document's trail, filtered: access changes, then previews and downloads.
+  const id = d3.url.split('/').pop();
+  await page.goto(`${BASE}/settings/audit?document=${id}&group=access`, { waitUntil: 'load' });
+  const rows = await page.$$eval('[data-testid=audit-row]', (trs) => trs.map((tr) => tr.innerText));
+  if (rows.length !== 2 || !rows.every((r) => r.includes('Budi Hartono (ditunjuk langsung)')) || !rows[0].includes('dicabut')) throw new Error('access rows: ' + rows.join(' | '));
+  await page.screenshot({ path: `${OUT}/audit.png`, fullPage: true });
+  await page.goto(`${BASE}/settings/audit?document=${id}&group=read`, { waitUntil: 'load' });
+  const read = await page.$$eval('[data-testid=audit-row]', (trs) => trs.map((tr) => tr.innerText));
+  if (!read.length || !read.every((r) => /melihat|mengunduh|membandingkan versi/.test(r))) throw new Error('read rows: ' + read.join(' | '));
+});
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });
   await page.screenshot({ path: `${OUT}/dashboard-mobile.png` });

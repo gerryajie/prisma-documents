@@ -7,6 +7,23 @@ export const AUDIT_ENTITY_LABEL: Record<AuditEntity, string> = {
   document: msg('Dokumen'), folder: msg('Folder'), org: msg('Struktur organisasi'), tenant: msg('Pengaturan'), user: msg('Pengguna'),
 };
 
+/** DMS-FR-024 filter by kind of activity; each group is a list of action patterns (SQL LIKE). */
+export const AUDIT_GROUPS = ['upload', 'review', 'metadata', 'access', 'read', 'lifecycle', 'settings'] as const;
+export type AuditGroup = (typeof AUDIT_GROUPS)[number];
+export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
+  upload: msg('Unggahan dan versi'), review: msg('Tinjauan dan keputusan'), metadata: msg('Metadata dan folder'), access: msg('Akses dan peran'),
+  read: msg('Pratinjau dan unduhan'), lifecycle: msg('Arsip dan penghapusan'), settings: msg('Pengaturan dan pengguna'),
+};
+export const AUDIT_GROUP_ACTIONS: Record<AuditGroup, string[]> = {
+  upload: ['document.upload', 'document.version_upload', 'document.version_restore', 'document.draft_delete'],
+  review: ['document.submit', 'document.withdraw', 'document.reviewer_change', 'document.approve', 'document.reject'],
+  metadata: ['document.update', 'folder.create', 'folder.rename', 'folder.move'],
+  access: ['folder.access_change', 'document.access_change', 'folder.department_change', 'user.role_change', 'user.department_change'],
+  read: ['document.view', 'document.download', 'document.compare'],
+  lifecycle: ['document.archive', 'document.unarchive', 'document.trash', 'document.restore', 'document.purge', 'folder.delete'],
+  settings: ['tenant.%', 'department.%', 'category.%', 'user.create', 'user.deactivate', 'user.reactivate', 'user.password_%'],
+};
+
 const NOUN: Record<string, string> = {
   document: msg('dokumen'), folder: msg('folder'), org: msg('struktur organisasi'), user: msg('pengguna'), tenant: msg('organisasi'),
 };

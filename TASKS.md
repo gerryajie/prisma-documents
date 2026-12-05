@@ -46,7 +46,7 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D7.3 Dashboard: counts per category and status, waiting for my review, expiring soon, recent documents (DMS-FR-017)
 
 ## D8: Audit
-- [ ] D8.1 Audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion (DMS-FR-024)
+- [x] D8.1 Audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion (DMS-FR-024)
 
 ## D9: AI via the Prisma AI Gateway
 - [ ] D9.1 Summary and questions about one document with quoted sources; never for Rahasia documents (DMS-AI-001/002, DMS-Q-001)

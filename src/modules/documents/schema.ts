@@ -34,6 +34,36 @@ export const newDocumentInput = z.object({
 }).refine((v) => !v.effectiveDate || !v.expiryDate || v.expiryDate >= v.effectiveDate, { path: ['expiryDate'], message: msg('Tanggal kedaluwarsa tidak boleh sebelum tanggal berlaku.') });
 export type NewDocumentInput = z.infer<typeof newDocumentInput>;
 
+const changeNote = z.string().trim().min(3, msg('Isi catatan perubahan, minimal 3 karakter.')).max(500, msg('Catatan perubahan maksimal 500 karakter.'));
+
+/** DMS-FR-009: a new version of an existing document; the change note is required. */
+export const newVersionInput = z.object({
+  key: z.string().min(1).max(400),
+  fileName: z.string().trim().min(1).max(255),
+  changeNote,
+});
+export type NewVersionInput = z.infer<typeof newVersionInput>;
+
+/** DMS-FR-009: an older version restored as a new draft. */
+export const restoreVersionInput = z.object({ changeNote });
+
+/** Editable metadata (DMS-FR-007). Number, category and folder are not edited here. */
+export const metadataInput = z.object({
+  title: z.string().trim().min(2, msg('Judul minimal 2 karakter.')).max(200, msg('Judul maksimal 200 karakter.')),
+  description: optionalText(2000),
+  confidentiality: z.enum(CONFIDENTIALITY as [Confidentiality, ...Confidentiality[]], msg('Pilih tingkat kerahasiaan.')),
+  effectiveDate: isoDate,
+  expiryDate: isoDate,
+  tags: tagsInput,
+}).refine((v) => !v.effectiveDate || !v.expiryDate || v.expiryDate >= v.effectiveDate, { path: ['expiryDate'], message: msg('Tanggal kedaluwarsa tidak boleh sebelum tanggal berlaku.') });
+export type MetadataInput = z.infer<typeof metadataInput>;
+
+/** Labels of the metadata fields, for the comparison and the audit log. */
+export const METADATA_LABEL: Record<string, string> = {
+  title: msg('Judul'), description: msg('Deskripsi'), confidentiality: msg('Kerahasiaan'),
+  effectiveDate: msg('Tanggal berlaku'), expiryDate: msg('Tanggal kedaluwarsa'), tags: msg('Tag'),
+};
+
 export const prepareUploadInput = z.object({
   folderId: z.uuid(),
   fileName: z.string().trim().min(1).max(255),

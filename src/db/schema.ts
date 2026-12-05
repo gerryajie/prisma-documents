@@ -211,9 +211,16 @@ export const documents = pgTable('documents', {
   check('documents_version_no_range', sql`${t.latestVersionNo} BETWEEN 0 AND 9999`),
 ]);
 
+/** Metadata of a document as recorded with a version (DMS-FR-010 compares two of these). */
+export interface VersionMetadata {
+  title: string; description: string | null; confidentiality: 'internal' | 'restricted' | 'confidential';
+  effectiveDate: string | null; expiryDate: string | null; tags: string[];
+}
+
 /**
- * DMS-FR-008..011. One row per uploaded file. At most one open (draft or in review) version per document, and the
- * same file (SHA-256) is never stored twice for one document. Nobody approves a version they uploaded.
+ * DMS-FR-008..011. One row per version. At most one open (draft or in review) version per document; nobody approves
+ * a version they uploaded. A restored version (DMS-FR-009) reuses the file of an older one (same key and SHA-256),
+ * so neither is unique; uploading a file identical to an existing version is refused by the application (DMS-D-014).
  */
 export const documentVersions = pgTable('document_versions', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -233,12 +240,16 @@ export const documentVersions = pgTable('document_versions', {
   decidedBy: uuid('decided_by'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   decisionNote: text('decision_note'),
+  /** Document metadata when the version was created; an open draft follows metadata edits, decided versions are frozen. */
+  metadata: jsonb('metadata').$type<VersionMetadata>().notNull(),
+  /** Version number this one was restored from (same file), or null for an upload. */
+  restoredFrom: smallint('restored_from'),
   createdAt: createdAt(),
 }, (t): PgTableExtraConfigValue[] => [
   unique('document_versions_tenant_id_unique').on(t.tenantId, t.id),
   unique('document_versions_number_unique').on(t.tenantId, t.documentId, t.versionNo),
-  unique('document_versions_file_unique').on(t.tenantId, t.documentId, t.sha256),
-  unique('document_versions_storage_key_unique').on(t.storageKey),
+  index('idx_document_versions_file').on(t.tenantId, t.documentId, t.sha256),
+  index('idx_document_versions_storage_key').on(t.tenantId, t.storageKey),
   uniqueIndex('document_versions_one_open').on(t.tenantId, t.documentId).where(sql`${t.status} IN ('draft', 'in_review')`),
   foreignKey({ columns: [t.tenantId, t.documentId], foreignColumns: [documents.tenantId, documents.id], name: 'document_versions_document_fk' }).onDelete('cascade'),
   foreignKey({ columns: [t.tenantId, t.uploadedBy], foreignColumns: [users.tenantId, users.id], name: 'document_versions_uploaded_by_fk' }),
@@ -248,6 +259,7 @@ export const documentVersions = pgTable('document_versions', {
   check('document_versions_size_positive', sql`${t.sizeBytes} > 0`),
   check('document_versions_sha256_format', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
   check('document_versions_not_self_decided', sql`${t.decidedBy} IS NULL OR ${t.decidedBy} <> ${t.uploadedBy}`),
+  check('document_versions_restored_from_older', sql`${t.restoredFrom} IS NULL OR (${t.restoredFrom} >= 1 AND ${t.restoredFrom} < ${t.versionNo})`),
   check('document_versions_decided_consistent', sql`(${t.status} IN ('approved', 'rejected', 'superseded')) = (${t.decidedAt} IS NOT NULL)`),
 ]);
 

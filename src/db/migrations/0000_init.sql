@@ -94,15 +94,16 @@ CREATE TABLE "document_versions" (
 	"decided_by" uuid,
 	"decided_at" timestamp with time zone,
 	"decision_note" text,
+	"metadata" jsonb NOT NULL,
+	"restored_from" smallint,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "document_versions_tenant_id_unique" UNIQUE("tenant_id","id"),
 	CONSTRAINT "document_versions_number_unique" UNIQUE("tenant_id","document_id","version_no"),
-	CONSTRAINT "document_versions_file_unique" UNIQUE("tenant_id","document_id","sha256"),
-	CONSTRAINT "document_versions_storage_key_unique" UNIQUE("storage_key"),
 	CONSTRAINT "document_versions_storage_key_tenant" CHECK ("document_versions"."storage_key" LIKE "document_versions"."tenant_id"::text || '/%'),
 	CONSTRAINT "document_versions_size_positive" CHECK ("document_versions"."size_bytes" > 0),
 	CONSTRAINT "document_versions_sha256_format" CHECK ("document_versions"."sha256" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "document_versions_not_self_decided" CHECK ("document_versions"."decided_by" IS NULL OR "document_versions"."decided_by" <> "document_versions"."uploaded_by"),
+	CONSTRAINT "document_versions_restored_from_older" CHECK ("document_versions"."restored_from" IS NULL OR ("document_versions"."restored_from" >= 1 AND "document_versions"."restored_from" < "document_versions"."version_no")),
 	CONSTRAINT "document_versions_decided_consistent" CHECK (("document_versions"."status" IN ('approved', 'rejected', 'superseded')) = ("document_versions"."decided_at" IS NOT NULL))
 );
 --> statement-breakpoint
@@ -265,6 +266,8 @@ CREATE UNIQUE INDEX "categories_tenant_name_unique" ON "categories" USING btree 
 CREATE UNIQUE INDEX "departments_tenant_name_unique" ON "departments" USING btree ("tenant_id",lower("name"));--> statement-breakpoint
 CREATE INDEX "idx_document_tags_tag" ON "document_tags" USING btree ("tenant_id","tag");--> statement-breakpoint
 CREATE INDEX "idx_document_texts_search" ON "document_texts" USING gin ("search_vector");--> statement-breakpoint
+CREATE INDEX "idx_document_versions_file" ON "document_versions" USING btree ("tenant_id","document_id","sha256");--> statement-breakpoint
+CREATE INDEX "idx_document_versions_storage_key" ON "document_versions" USING btree ("tenant_id","storage_key");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_versions_one_open" ON "document_versions" USING btree ("tenant_id","document_id") WHERE "document_versions"."status" IN ('draft', 'in_review');--> statement-breakpoint
 CREATE INDEX "idx_document_versions_review" ON "document_versions" USING btree ("tenant_id") WHERE "document_versions"."status" = 'in_review';--> statement-breakpoint
 CREATE INDEX "idx_documents_folder" ON "documents" USING btree ("tenant_id","folder_id");--> statement-breakpoint

@@ -1,5 +1,5 @@
 {
-  "id": "7adb1b1c-28ac-4b7d-a4d4-2e74af5a6a7a",
+  "id": "2ddb8796-dbbb-4d82-98ea-2d30a5ad357c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -896,6 +896,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "restored_from": {
+          "name": "restored_from",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -905,6 +917,54 @@
         }
       },
       "indexes": {
+        "idx_document_versions_file": {
+          "name": "idx_document_versions_file",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sha256",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_document_versions_storage_key": {
+          "name": "idx_document_versions_storage_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "storage_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "document_versions_one_open": {
           "name": "document_versions_one_open",
           "columns": [
@@ -1022,22 +1082,6 @@
             "document_id",
             "version_no"
           ]
-        },
-        "document_versions_file_unique": {
-          "name": "document_versions_file_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "document_id",
-            "sha256"
-          ]
-        },
-        "document_versions_storage_key_unique": {
-          "name": "document_versions_storage_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "storage_key"
-          ]
         }
       },
       "policies": {},
@@ -1057,6 +1101,10 @@
         "document_versions_not_self_decided": {
           "name": "document_versions_not_self_decided",
           "value": "\"document_versions\".\"decided_by\" IS NULL OR \"document_versions\".\"decided_by\" <> \"document_versions\".\"uploaded_by\""
+        },
+        "document_versions_restored_from_older": {
+          "name": "document_versions_restored_from_older",
+          "value": "\"document_versions\".\"restored_from\" IS NULL OR (\"document_versions\".\"restored_from\" >= 1 AND \"document_versions\".\"restored_from\" < \"document_versions\".\"version_no\")"
         },
         "document_versions_decided_consistent": {
           "name": "document_versions_decided_consistent",

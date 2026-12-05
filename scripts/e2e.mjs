@@ -4,7 +4,8 @@
  *   CHROME=/usr/bin/google-chrome node scripts/e2e.mjs [screenshotDir]
  * Uses throwaway accounts (e2e-<timestamp>@example.test) in the configured database.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3111', OUT = process.argv[2] ?? '.e2e-shots';
@@ -200,6 +201,7 @@ await step('folders (D2): tree, owning department, grants, a manager sees only w
   await page.goto(`${BASE}/settings/audit?entity=folder`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('Budi Hartono') && document.querySelector('main')?.innerText.includes('di Gudang'), { timeout: 15000 });
 });
+const d3 = { url: '', number: '' };
 await step('documents (D3): upload with progress, numbered draft, preview, download; a reader cannot see the draft', async () => {
   const { samplePdf } = await import('./sample-files.ts');
   const pdfPath = path.resolve(OUT, 'SOP_Kas_Kecil.pdf');
@@ -223,7 +225,7 @@ await step('documents (D3): upload with progress, numbered draft, preview, downl
   if ((await page.$eval('[data-testid=document-status]', (el) => el.textContent)) !== 'Draf') throw new Error('status is not Draf');
   await page.waitForSelector('[data-testid=preview-frame]');
   if ((await page.$$('[data-testid=version-row]')).length !== 1) throw new Error('expected one version');
-  const docUrl = page.url().split('?')[0];
+  const docUrl = page.url().split('?')[0]; d3.url = docUrl; d3.number = number;
   const href = await page.$eval('[data-testid=download-current]', (a) => a.getAttribute('href'));
   const got = await page.evaluate(async (h) => Promise.all(['download', 'view'].map(async (m) => { const r = await fetch(h.replace(/mode=\w+/, `mode=${m}`)); return [r.status, r.headers.get('content-type'), r.headers.get('content-disposition'), (await r.arrayBuffer()).byteLength]; })), href);
   if (got[0][0] !== 200 || !got[0][1].includes('application/pdf') || !got[0][2].startsWith('attachment') || got[0][3] < 500) throw new Error('download: ' + JSON.stringify(got[0]));
@@ -249,6 +251,78 @@ await step('documents (D3): upload with progress, numbered draft, preview, downl
   } catch (e) { await p2.screenshot({ path: `${OUT}/fail-documents-reader.png` }); throw e; } finally { await ctx2.close(); }
   await page.goto(`${BASE}/settings/audit`, { waitUntil: 'load' });
   await page.waitForFunction((n) => (document.querySelector('main')?.innerText.match(new RegExp(n, 'g')) ?? []).length >= 3, { timeout: 15000 }, number); // upload, download, view
+});
+/**
+ * Approves a version straight in the local database, for the version steps until D5 builds the review workflow
+ * (TASKS D5.1 replaces this with approval in the browser). Refuses anything but a localhost database.
+ */
+async function approveInLocalDb(number, versionNo, approverEmail) {
+  let url = process.env.DATABASE_URL;
+  if (!url) url = (readFileSync('.env.local', 'utf8').split('\n').find((l) => l.startsWith('DATABASE_URL=')) ?? '').slice('DATABASE_URL='.length).trim();
+  if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) throw new Error('approveInLocalDb: not a local database');
+  const { Client } = createRequire(import.meta.url)('pg');
+  const c = new Client({ connectionString: url }); await c.connect();
+  try {
+    const { rows: [u] } = await c.query('select id, tenant_id from users where email = $1', [approverEmail]);
+    const { rows: [v] } = await c.query('select v.id, v.document_id from document_versions v join documents d on d.tenant_id = v.tenant_id and d.id = v.document_id where d.tenant_id = $1 and d.number = $2 and v.version_no = $3', [u.tenant_id, number, versionNo]);
+    await c.query("update document_versions set status = 'superseded' where tenant_id = $1 and document_id = $2 and status = 'approved'", [u.tenant_id, v.document_id]);
+    await c.query("update document_versions set status = 'approved', decided_by = $1, decided_at = now() where id = $2", [u.id, v.id]);
+    await c.query('update documents set current_version_id = $1 where id = $2', [v.id, v.document_id]);
+  } finally { await c.end(); }
+}
+await step('versions (D4): metadata edit, new version with a required note, compare, restore and discard', async () => {
+  const { samplePdf } = await import('./sample-files.ts');
+  const rows = () => page.$$eval('[data-testid=version-row]', (trs) => trs.map((tr) => tr.innerText.replace(/\s+/g, ' ')));
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await page.waitForSelector('[data-testid=open-version-note]'); // version 1 is still a draft: no new version yet
+  if (await page.evaluate(() => [...document.querySelectorAll('main a')].some((a) => a.textContent.includes('Unggah versi baru')))) throw new Error('new version offered while a draft is open');
+  await approveInLocalDb(d3.number, 1, mgrEmail);
+  await page.reload({ waitUntil: 'load' });
+  await waitText(page, 'Berlaku');
+  // Metadata: version 1 is decided, so its recorded metadata stays; the next version records the new title.
+  await openDialog('Ubah');
+  await fill('[role=dialog] input[name=title]', 'SOP Kas Kecil 2027'); await page.$eval('[role=dialog] input[name=expiryDate]', (el) => { el.value = '2027-12-31'; });
+  await submitDialog();
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]') && document.querySelector('main h1')?.textContent === 'SOP Kas Kecil 2027', { timeout: 15000 });
+  // New version: the change note is required.
+  await page.waitForFunction(() => [...document.querySelectorAll('main a')].some((a) => a.textContent.includes('Unggah versi baru')), { timeout: 15000 });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.$$eval('main a', (as) => as.find((a) => a.textContent.includes('Unggah versi baru')).click())]);
+  const v2Path = path.resolve(OUT, 'SOP_Kas_Kecil_v2.pdf');
+  writeFileSync(v2Path, samplePdf('SOP Kas Kecil', ['Pengeluaran kas kecil maksimal Rp 1.000.000 per transaksi dan wajib disertai bukti.', 'Bukti disimpan bagian keuangan selama lima tahun.']));
+  await waitHydrated(page, '[data-testid=file-input]');
+  await (await page.$('[data-testid=file-input]')).uploadFile(v2Path);
+  await page.waitForSelector('[data-testid=upload-done]', { timeout: 30000 });
+  await page.click('main button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('main [aria-invalid=true]'), { timeout: 15000 });
+  await page.type('main textarea[name=changeNote]', 'Tambah aturan penyimpanan bukti');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main button[type=submit]')]);
+  await page.waitForFunction(() => document.body.innerText.includes('Versi baru disimpan sebagai draf'), { timeout: 15000 });
+  let r = await rows();
+  if (r.length !== 2 || !r[0].startsWith('v2') || !r[0].includes('Tambah aturan penyimpanan bukti') || !r[0].includes('Draf')) throw new Error('history: ' + r.join(' | '));
+  // Compare v1 -> v2: the title change and the added line.
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-testid=compare-versions]')]);
+  await page.waitForFunction(() => document.querySelector('[data-testid=metadata-changes]')?.innerText.includes('SOP Kas Kecil 2027')
+    && [...document.querySelectorAll('[data-testid=text-diff] tr[data-diff=add]')].some((tr) => tr.innerText.includes('lima tahun')), { timeout: 15000 });
+  await page.screenshot({ path: `${OUT}/versions-compare.png`, fullPage: true });
+  // Restore v1 as v3 once v2 is in force, then discard that draft again.
+  await approveInLocalDb(d3.number, 2, mgrEmail);
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=restore-version]');
+  await page.click('[data-testid=restore-version]');
+  await page.waitForSelector('[role=dialog] textarea[name=changeNote]');
+  if ((await page.$eval('[role=dialog] textarea[name=changeNote]', (el) => el.value)) !== 'Dipulihkan dari versi 1') throw new Error('restore note not prefilled');
+  await submitDialog();
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]') && document.querySelectorAll('[data-testid=version-row]').length === 3, { timeout: 15000 });
+  r = await rows();
+  if (!r[0].startsWith('v3') || !r[0].includes('Dipulihkan dari versi 1') || !r[1].includes('Berlaku') || !r[2].includes('Digantikan')) throw new Error('after restore: ' + r.join(' | '));
+  await page.screenshot({ path: `${OUT}/versions-history.png`, fullPage: true });
+  await waitHydrated(page, '[data-testid=discard-draft]');
+  await page.click('[data-testid=discard-draft]');
+  await page.waitForSelector('[role=alertdialog]');
+  await page.$$eval('[role=alertdialog] button', (bs) => bs.find((b) => b.textContent.includes('Buang draf')).click());
+  await page.waitForFunction(() => !document.querySelector('[role=alertdialog]') && document.querySelectorAll('[data-testid=version-row]').length === 2, { timeout: 15000 });
+  await page.goto(`${BASE}/settings/audit?entity=document`, { waitUntil: 'load' });
+  for (const x of ['membandingkan versi', 'memulihkan versi', 'menghapus draf', 'mengunggah versi', 'Judul, Tanggal kedaluwarsa']) await waitText(page, x);
 });
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });

@@ -15,7 +15,7 @@ import type { FormState } from '@/modules/shared/form-state';
  */
 export type FieldsRenderer = (args: { errors: Record<string, string>; val: (key: string) => string }) => React.ReactNode;
 
-function EntityForm({ action, initial, fields, submitLabel, onDone }: {
+export function EntityForm({ action, initial, fields, submitLabel, onDone }: {
   action: (s: FormState, f: FormData) => Promise<FormState>; initial: Record<string, unknown>; fields: FieldsRenderer; submitLabel: string; onDone?: () => void;
 }) {
   const [state, formAction, pending] = useActionState(action, {});

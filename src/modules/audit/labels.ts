@@ -19,7 +19,7 @@ const VERB: Record<string, string> = {
   create: msg('membuat'), update: msg('mengubah'), delete: msg('menghapus'), submit: msg('mengajukan'), approve: msg('menyetujui'), reject: msg('menolak'),
   settings_change: msg('mengubah pengaturan'), password_change: msg('mengganti password'), password_reset: msg('mereset password'), role_change: msg('mengubah peran'),
   deactivate: msg('menonaktifkan'), reactivate: msg('mengaktifkan kembali'), department_change: msg('mengubah departemen'),
-  upload: msg('mengunggah'), version_upload: msg('mengunggah versi'), version_restore: msg('memulihkan versi'), view: msg('melihat'), download: msg('mengunduh'),
+  upload: msg('mengunggah'), version_upload: msg('mengunggah versi'), version_restore: msg('memulihkan versi'), compare: msg('membandingkan versi'), view: msg('melihat'), download: msg('mengunduh'),
   move: msg('memindahkan'), rename: msg('mengganti nama'), access_change: msg('mengubah akses'), archive: msg('mengarsipkan'), unarchive: msg('membuka arsip'),
   trash: msg('memindahkan ke sampah'), restore: msg('memulihkan'), purge: msg('menghapus permanen'), draft_delete: msg('menghapus draf'),
 };
@@ -28,7 +28,7 @@ export type AuditTone = 'success' | 'brand' | 'danger' | 'cyan' | 'warning';
 const TONE: Record<string, AuditTone> = {
   create: 'success', update: 'brand', delete: 'danger', submit: 'cyan', approve: 'success', reject: 'warning', settings_change: 'warning',
   role_change: 'warning', deactivate: 'danger', reactivate: 'success', password_reset: 'warning', password_change: 'brand', department_change: 'brand',
-  upload: 'success', version_upload: 'success', version_restore: 'warning', view: 'cyan', download: 'cyan', move: 'brand', rename: 'brand',
+  upload: 'success', version_upload: 'success', version_restore: 'warning', compare: 'cyan', view: 'cyan', download: 'cyan', move: 'brand', rename: 'brand',
   access_change: 'warning', archive: 'warning', unarchive: 'success', trash: 'danger', restore: 'success', purge: 'danger', draft_delete: 'danger',
 };
 

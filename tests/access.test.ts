@@ -165,7 +165,7 @@ describe.skipIf(!hasTestDb)('folders and access in the database', () => {
       const [d] = await testDb().insert(documents).values({ tenantId: s.a.tenant.id, number: `SOP-2026-${String(++n).padStart(4, '0')}`, title: 'x', categoryId: cat!.id, folderId, ownerId, confidentiality, createdBy: ownerId }).returning();
       let currentVersionId: string | null = null;
       if (effective) {
-        const [v] = await testDb().insert(documentVersions).values({ tenantId: s.a.tenant.id, documentId: d!.id, versionNo: 1, storageKey: `${s.a.tenant.id}/${d!.id}/v1`, fileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 1, sha256: 'a'.repeat(64), uploadedBy: ownerId, status: 'approved', decidedBy: ownerId === s.admin.userId ? s.owner.userId : s.admin.userId, decidedAt: new Date() }).returning();
+        const [v] = await testDb().insert(documentVersions).values({ tenantId: s.a.tenant.id, documentId: d!.id, versionNo: 1, storageKey: `${s.a.tenant.id}/${d!.id}/v1`, fileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 1, sha256: 'a'.repeat(64), uploadedBy: ownerId, metadata: { title: 'x', description: null, confidentiality: 'internal', effectiveDate: null, expiryDate: null, tags: [] }, status: 'approved', decidedBy: ownerId === s.admin.userId ? s.owner.userId : s.admin.userId, decidedAt: new Date() }).returning();
         await testDb().update(documents).set({ currentVersionId: v!.id }).where(eq(documents.id, d!.id));
         currentVersionId = v!.id;
       }

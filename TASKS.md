@@ -29,11 +29,11 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D3.4 Preview (PDF, images, text) and short-lived downloads after the access check, both audited (DMS-FR-013)
 
 ## D4: Versions
-- [ ] D4.1 New version with a required change note; version history; restore an older version as a new draft (DMS-FR-009)
-- [ ] D4.2 Compare two versions: metadata changes and text diff (DMS-FR-010)
+- [x] D4.1 New version with a required change note; version history; restore an older version as a new draft; discard a draft; edit metadata (DMS-FR-007/009, DMS-D-014)
+- [x] D4.2 Compare two versions: metadata changes and text diff (DMS-FR-010)
 
 ## D5: Review workflow
-- [ ] D5.1 Draf → Ditinjau → Berlaku / Ditolak with one reviewer, reason on reject, supersede the previous effective version (DMS-FR-011)
+- [ ] D5.1 Draf → Ditinjau → Berlaku / Ditolak with one reviewer, reason on reject, supersede the previous effective version (DMS-FR-011); replace `approveInLocalDb` in `scripts/e2e.mjs` (D4 step) with approval in the browser
 - [ ] D5.2 "Tinjauan saya" queue with nav badge (DMS-FR-018); notifications and bell (DMS-FR-019); follow a document (DMS-FR-020)
 
 ## D6: Search

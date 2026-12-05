@@ -1,20 +1,28 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { getDb, type Database } from '@/db/client';
 import {
-  categories, departments, documentCounters, documentGrants, documentTags, documentTexts, documentVersions, documents, tenants, users,
+  categories, departments, documentCounters, documentGrants, documentTags, documentTexts, documentVersions, documents, tenants, users, type VersionMetadata,
 } from '@/db/schema';
 import { msg } from '@/i18n/translate';
-import { documentLevel, versionVisible, type Level } from '@/modules/access/policy';
+import { atLeast, documentLevel, seesEverything, versionVisible, type Level } from '@/modules/access/policy';
 import { accessRepo, visibleDocumentsSql, type AccessScope } from '@/modules/access/repository';
 import { extractText } from '@/modules/files/extract';
 import { MIME, extensionAllowed, safeFileName, sniff } from '@/modules/files/sniff';
 import { deleteObject, keyBelongsTo, readObject } from '@/modules/files/storage';
-import { DomainError, NotFoundError, type TenantContext } from '@/modules/shared/policy';
+import { DomainError, ForbiddenError, NotFoundError, isUniqueViolation, type TenantContext } from '@/modules/shared/policy';
 import { audit } from '@/modules/shared/repository';
-import { documentStatus, type NewDocumentInput } from './schema';
+import { metadataChanges, textDiff } from './compare';
+import { documentStatus, type MetadataInput, type NewDocumentInput, type NewVersionInput } from './schema';
 
 const MB = 1024 * 1024;
+const OPEN = ['draft', 'in_review'] as const;
+type DocRow = typeof documents.$inferSelect;
+
+const snapshot = (d: Pick<DocRow, 'title' | 'description' | 'confidentiality' | 'effectiveDate' | 'expiryDate'>, tags: string[]): VersionMetadata => ({
+  title: d.title, description: d.description, confidentiality: d.confidentiality, effectiveDate: d.effectiveDate, expiryDate: d.expiryDate, tags: [...tags].sort(),
+});
+const openVersionTaken = () => new DomainError(msg('Dokumen ini sudah punya draf atau versi yang sedang ditinjau. Selesaikan atau buang dulu sebelum menambah versi baru.'));
 const jakartaYear = () => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date()));
 
 /** The folder's owning department: the nearest folder on the path with one (DMS-D-010). */
@@ -35,8 +43,10 @@ export function documentsRepo(db: Database = getDb()) {
 
   async function limits(ctx: TenantContext) {
     const [t] = await db.select({ maxFileMb: tenants.maxFileMb, storageQuotaMb: tenants.storageQuotaMb }).from(tenants).where(eq(tenants.id, ctx.tenantId));
-    const [used] = await db.select({ bytes: sql<number>`coalesce(sum(${documentVersions.sizeBytes}), 0)`.mapWith(Number) }).from(documentVersions)
-      .where(eq(documentVersions.tenantId, ctx.tenantId));
+    // A restored version shares its file with an older one: count every stored object once.
+    const files = db.selectDistinctOn([documentVersions.storageKey], { size: documentVersions.sizeBytes }).from(documentVersions)
+      .where(eq(documentVersions.tenantId, ctx.tenantId)).orderBy(documentVersions.storageKey).as('files');
+    const [used] = await db.select({ bytes: sql<number>`coalesce(sum(${files.size}), 0)`.mapWith(Number) }).from(files);
     return { maxBytes: t!.maxFileMb * MB, quotaBytes: t!.storageQuotaMb * MB, usedBytes: used?.bytes ?? 0 };
   }
   function checkSize(l: Awaited<ReturnType<typeof limits>>, size: number) {
@@ -54,6 +64,32 @@ export function documentsRepo(db: Database = getDb()) {
     const level = documentLevel(s.principal, s.level(doc.folderId), doc, Boolean(grant));
     if (!level) throw new NotFoundError(msg('dokumen'));
     return { doc, level, scope: s };
+  }
+  async function loadAtLeast(ctx: TenantContext, id: string, min: Level) {
+    const r = await load(ctx, id);
+    if (!atLeast(r.level, min)) throw new ForbiddenError(msg('Akses Anda ke dokumen ini tidak cukup untuk tindakan ini.'));
+    return r;
+  }
+
+  /** Reads an uploaded object and checks owner, size, quota and type (from the content). Caller deletes it on failure. */
+  async function ingest(ctx: TenantContext, key: string, fileName: string) {
+    if (!keyBelongsTo(key, ctx.tenantId, ctx.userId)) throw new DomainError(msg('Unggahan tidak valid. Unggah ulang file.'));
+    const l = await limits(ctx);
+    const bytes = await readObject(key, l.maxBytes);
+    if (!bytes) throw new DomainError(msg('File belum terunggah atau melebihi batas ukuran. Unggah ulang file.'));
+    checkSize(l, bytes.length);
+    const kind = sniff(bytes, fileName);
+    if (!kind) throw new DomainError(msg('Isi file tidak sesuai dengan tipenya atau tipe file tidak didukung.'));
+    return { bytes, kind, sha256: createHash('sha256').update(bytes).digest('hex'), text: await extractText(kind, bytes) };
+  }
+  const tagsOf = async (documentId: string, tenantId: string) =>
+    (await db.select({ tag: documentTags.tag }).from(documentTags).where(and(eq(documentTags.tenantId, tenantId), eq(documentTags.documentId, documentId))).orderBy(asc(documentTags.tag))).map((t) => t.tag);
+  /** Locks the document row (version numbers and the one-open-version rule are decided under it). */
+  async function lockDocument(tx: Parameters<Parameters<Database['transaction']>[0]>[0], ctx: TenantContext, id: string) {
+    const [doc] = await tx.select().from(documents).where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.id, id))).for('update');
+    const [open] = await tx.select({ id: documentVersions.id }).from(documentVersions)
+      .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, id), inArray(documentVersions.status, [...OPEN]))).limit(1);
+    return { doc: doc!, hasOpen: Boolean(open) };
   }
 
   return {
@@ -77,19 +113,12 @@ export function documentsRepo(db: Database = getDb()) {
       const scope = await access.scope(ctx);
       scope.require(input.folderId, 'contribute');
       if (!keyBelongsTo(input.key, ctx.tenantId, ctx.userId)) throw new DomainError(msg('Unggahan tidak valid. Unggah ulang file.'));
-      const l = await limits(ctx);
-      const bytes = await readObject(input.key, l.maxBytes);
-      if (!bytes) throw new DomainError(msg('File belum terunggah atau melebihi batas ukuran. Unggah ulang file.'));
       let ok = false;
       try {
-        checkSize(l, bytes.length);
-        const kind = sniff(bytes, input.fileName);
-        if (!kind) throw new DomainError(msg('Isi file tidak sesuai dengan tipenya atau tipe file tidak didukung.'));
+        const { bytes, kind, sha256, text } = await ingest(ctx, input.key, input.fileName);
         const [cat] = await db.select({ id: categories.id, code: categories.code }).from(categories)
           .where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.id, input.categoryId), eq(categories.isActive, true))).limit(1);
         if (!cat) throw new NotFoundError(msg('kategori'));
-        const sha256 = createHash('sha256').update(bytes).digest('hex');
-        const text = await extractText(kind, bytes);
         const year = jakartaYear();
         const created = await db.transaction(async (tx) => {
           const [counter] = await tx.insert(documentCounters).values({ tenantId: ctx.tenantId, categoryId: cat.id, year, value: 1 })
@@ -104,6 +133,7 @@ export function documentsRepo(db: Database = getDb()) {
           const [version] = await tx.insert(documentVersions).values({
             tenantId: ctx.tenantId, documentId: doc!.id, versionNo: 1, storageKey: input.key, fileName: input.fileName, mimeType: MIME[kind],
             sizeBytes: bytes.length, sha256, changeNote: input.changeNote ?? null, uploadedBy: ctx.userId,
+            metadata: snapshot({ ...input, description: input.description ?? null, effectiveDate: input.effectiveDate ?? null, expiryDate: input.expiryDate ?? null }, input.tags),
           }).returning({ id: documentVersions.id });
           if (text) await tx.insert(documentTexts).values({ tenantId: ctx.tenantId, versionId: version!.id, content: text.content, truncated: text.truncated });
           if (input.tags.length) await tx.insert(documentTags).values(input.tags.map((tag) => ({ tenantId: ctx.tenantId, documentId: doc!.id, tag })));
@@ -145,16 +175,30 @@ export function documentsRepo(db: Database = getDb()) {
         .leftJoin(departments, and(eq(departments.tenantId, documents.tenantId), eq(departments.id, documents.departmentId)))
         .where(eq(documents.id, doc.id));
       const uploader = sql<string>`(select name from ${users} u where u.tenant_id = ${documentVersions.tenantId} and u.id = ${documentVersions.uploadedBy})`;
-      const versions = (await db.select({
+      const all = (await db.select({
         id: documentVersions.id, versionNo: documentVersions.versionNo, fileName: documentVersions.fileName, mimeType: documentVersions.mimeType,
         sizeBytes: documentVersions.sizeBytes, status: documentVersions.status, changeNote: documentVersions.changeNote, uploadedBy: documentVersions.uploadedBy,
-        uploaderName: uploader, createdAt: documentVersions.createdAt, hasText: sql<boolean>`exists (select 1 from ${documentTexts} t where t.tenant_id = ${documentVersions.tenantId} and t.version_id = ${documentVersions.id})`,
-      }).from(documentVersions).where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, doc.id))).orderBy(desc(documentVersions.versionNo)))
-        .filter((v) => versionVisible(level, v, ctx.userId));
-      const tags = (await db.select({ tag: documentTags.tag }).from(documentTags).where(and(eq(documentTags.tenantId, ctx.tenantId), eq(documentTags.documentId, doc.id))).orderBy(asc(documentTags.tag))).map((t) => t.tag);
+        uploaderName: uploader, createdAt: documentVersions.createdAt, restoredFrom: documentVersions.restoredFrom, hasText: sql<boolean>`exists (select 1 from ${documentTexts} t where t.tenant_id = ${documentVersions.tenantId} and t.version_id = ${documentVersions.id})`,
+      }).from(documentVersions).where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, doc.id))).orderBy(desc(documentVersions.versionNo)));
+      const open = all.find((v) => (OPEN as readonly string[]).includes(v.status));
+      const versions = all.filter((v) => versionVisible(level, v, ctx.userId));
+      const tags = await tagsOf(doc.id, ctx.tenantId);
+      const contribute = atLeast(level, 'contribute');
+      const can = {
+        edit: contribute,
+        changeConfidentiality: atLeast(level, 'manage') || doc.ownerId === ctx.userId && contribute,
+        newVersion: contribute && !open,
+        restore: (v: { id: string; status: string }) => contribute && !open && !(OPEN as readonly string[]).includes(v.status) && v.id !== doc.currentVersionId,
+        discard: (v: { status: string; versionNo: number; uploadedBy: string }) => v.status === 'draft' && v.versionNo > 1 && contribute && (v.uploadedBy === ctx.userId || atLeast(level, 'manage')),
+      };
       const folder = scope.folders.get(doc.folderId)!;
       return {
         ...doc, ...meta!, level, versions, tags,
+        openVersionNo: open && versions.some((v) => v.id === open.id) ? open.versionNo : null,
+        can: {
+          edit: can.edit, changeConfidentiality: can.changeConfidentiality, newVersion: can.newVersion,
+          restore: versions.filter(can.restore).map((v) => v.id), discard: versions.filter(can.discard).map((v) => v.id),
+        },
         folder: { id: folder.id, name: folder.name, visible: scope.levels.has(folder.id) },
         status: documentStatus(doc.currentVersionId, versions[0]?.status ?? null),
       };
@@ -171,6 +215,154 @@ export function documentsRepo(db: Database = getDb()) {
       if (!versionVisible(level, v, ctx.userId)) throw new NotFoundError(msg('dokumen'));
       await audit(db, ctx, mode === 'view' ? 'document.view' : 'document.download', 'document', doc.id, { number: doc.number, title: doc.title, version: v.versionNo, fileName: v.fileName });
       return { storageKey: v.storageKey, fileName: v.fileName, mimeType: v.mimeType, sizeBytes: v.sizeBytes };
+    },
+
+    /** DMS-FR-009 step 1 of a new version: Kontribusi on the document, no open version, type and size. */
+    async prepareVersionUpload(ctx: TenantContext, documentId: string, input: { fileName: string; size: number }) {
+      const { doc } = await loadAtLeast(ctx, documentId, 'contribute');
+      const [open] = await db.select({ id: documentVersions.id }).from(documentVersions)
+        .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, doc.id), inArray(documentVersions.status, [...OPEN]))).limit(1);
+      if (open) throw openVersionTaken();
+      if (!extensionAllowed(input.fileName)) throw new DomainError(msg('Tipe file tidak didukung. Gunakan PDF, DOCX, XLSX, PPTX, TXT, CSV, PNG, atau JPG.'));
+      const l = await limits(ctx);
+      checkSize(l, input.size);
+      return { key: `${ctx.tenantId}/${ctx.userId}/${randomUUID()}/${safeFileName(input.fileName)}`, maxBytes: l.maxBytes };
+    },
+
+    /**
+     * DMS-FR-009 step 2: the uploaded file becomes the next version, as a draft with the required change note and the
+     * document's current metadata. A file identical to an existing version is refused (restore that version instead).
+     */
+    async createVersion(ctx: TenantContext, documentId: string, input: NewVersionInput) {
+      if (!keyBelongsTo(input.key, ctx.tenantId, ctx.userId)) throw new DomainError(msg('Unggahan tidak valid. Unggah ulang file.'));
+      let ok = false;
+      try {
+        await loadAtLeast(ctx, documentId, 'contribute');
+        const { bytes, kind, sha256, text } = await ingest(ctx, input.key, input.fileName);
+        const [same] = await db.select({ versionNo: documentVersions.versionNo }).from(documentVersions)
+          .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, documentId), eq(documentVersions.sha256, sha256))).limit(1);
+        if (same) throw new DomainError(msg('File ini sama persis dengan versi {v}. Untuk memakai versi lama, pulihkan versi itu.'), { v: same.versionNo });
+        const tags = await tagsOf(documentId, ctx.tenantId);
+        const created = await db.transaction(async (tx) => {
+          const { doc, hasOpen } = await lockDocument(tx, ctx, documentId);
+          if (hasOpen) throw openVersionTaken();
+          const versionNo = doc.latestVersionNo + 1;
+          const [version] = await tx.insert(documentVersions).values({
+            tenantId: ctx.tenantId, documentId, versionNo, storageKey: input.key, fileName: input.fileName, mimeType: MIME[kind],
+            sizeBytes: bytes.length, sha256, changeNote: input.changeNote, uploadedBy: ctx.userId, metadata: snapshot(doc, tags),
+          }).returning({ id: documentVersions.id });
+          if (text) await tx.insert(documentTexts).values({ tenantId: ctx.tenantId, versionId: version!.id, content: text.content, truncated: text.truncated });
+          await tx.update(documents).set({ latestVersionNo: versionNo, updatedAt: new Date() }).where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.id, documentId)));
+          await audit(tx, ctx, 'document.version_upload', 'document', documentId, { number: doc.number, title: doc.title, version: versionNo, fileName: input.fileName, reason: input.changeNote });
+          return { id: version!.id, versionNo };
+        }).catch((err) => { if (isUniqueViolation(err)) throw openVersionTaken(); throw err; });
+        ok = true;
+        return created;
+      } finally {
+        if (!ok) await deleteObject(input.key);
+      }
+    },
+
+    /** DMS-FR-009: an older version comes back as a new draft with the same file; history is never overwritten. */
+    async restoreVersion(ctx: TenantContext, versionId: string, changeNote: string) {
+      const [v] = await db.select().from(documentVersions).where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.id, versionId))).limit(1);
+      if (!v) throw new NotFoundError(msg('versi'));
+      const { level } = await loadAtLeast(ctx, v.documentId, 'contribute');
+      if (!versionVisible(level, v, ctx.userId)) throw new NotFoundError(msg('versi'));
+      if ((OPEN as readonly string[]).includes(v.status)) throw new DomainError(msg('Versi ini masih terbuka dan tidak perlu dipulihkan.'));
+      const [text] = await db.select({ content: documentTexts.content, truncated: documentTexts.truncated }).from(documentTexts)
+        .where(and(eq(documentTexts.tenantId, ctx.tenantId), eq(documentTexts.versionId, v.id))).limit(1);
+      const tags = await tagsOf(v.documentId, ctx.tenantId);
+      return db.transaction(async (tx) => {
+        const { doc, hasOpen } = await lockDocument(tx, ctx, v.documentId);
+        if (hasOpen) throw openVersionTaken();
+        if (doc.currentVersionId === v.id) throw new DomainError(msg('Versi ini sedang berlaku.'));
+        const versionNo = doc.latestVersionNo + 1;
+        const [created] = await tx.insert(documentVersions).values({
+          tenantId: ctx.tenantId, documentId: doc.id, versionNo, storageKey: v.storageKey, fileName: v.fileName, mimeType: v.mimeType,
+          sizeBytes: v.sizeBytes, sha256: v.sha256, changeNote, uploadedBy: ctx.userId, metadata: snapshot(doc, tags), restoredFrom: v.versionNo,
+        }).returning({ id: documentVersions.id });
+        if (text) await tx.insert(documentTexts).values({ tenantId: ctx.tenantId, versionId: created!.id, content: text.content, truncated: text.truncated });
+        await tx.update(documents).set({ latestVersionNo: versionNo, updatedAt: new Date() }).where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.id, doc.id)));
+        await audit(tx, ctx, 'document.version_restore', 'document', doc.id, { number: doc.number, title: doc.title, version: versionNo, from: v.versionNo, fileName: v.fileName, reason: changeNote });
+        return { id: created!.id, versionNo };
+      }).catch((err) => { if (isUniqueViolation(err)) throw openVersionTaken(); throw err; });
+    },
+
+    /**
+     * Throws away a draft of version 2 or later (its uploader, or Kelola). Version 1 is the document itself: it goes to
+     * the trash with the document (D7). The file is deleted unless an older version still uses it (a restore).
+     */
+    async discardDraft(ctx: TenantContext, versionId: string) {
+      const [v] = await db.select().from(documentVersions).where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.id, versionId))).limit(1);
+      if (!v) throw new NotFoundError(msg('versi'));
+      const { level } = await loadAtLeast(ctx, v.documentId, 'contribute');
+      if (!versionVisible(level, v, ctx.userId)) throw new NotFoundError(msg('versi'));
+      if (v.uploadedBy !== ctx.userId && !atLeast(level, 'manage')) throw new ForbiddenError(msg('Hanya pengunggah draf atau yang punya hak Kelola yang dapat membuangnya.'));
+      if (v.status !== 'draft') throw new DomainError(msg('Hanya draf yang dapat dibuang.'));
+      if (v.versionNo === 1) throw new DomainError(msg('Draf versi 1 adalah dokumen itu sendiri dan tidak dapat dibuang terpisah.'));
+      await db.transaction(async (tx) => {
+        const { doc } = await lockDocument(tx, ctx, v.documentId);
+        await tx.delete(documentVersions).where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.id, v.id), eq(documentVersions.status, 'draft')));
+        // Version numbers stay continuous: the next version reuses this number.
+        await tx.update(documents).set({ latestVersionNo: v.versionNo - 1, updatedAt: new Date() })
+          .where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.id, doc.id), eq(documents.latestVersionNo, v.versionNo)));
+        await audit(tx, ctx, 'document.draft_delete', 'document', doc.id, { number: doc.number, title: doc.title, version: v.versionNo, fileName: v.fileName });
+      });
+      const [shared] = await db.select({ id: documentVersions.id }).from(documentVersions)
+        .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.storageKey, v.storageKey), ne(documentVersions.id, v.id))).limit(1);
+      if (!shared) await deleteObject(v.storageKey);
+      return { documentId: v.documentId };
+    },
+
+    /**
+     * DMS-FR-007 metadata edit (Kontribusi). Changing the confidentiality changes who may see the document, so only
+     * its owner or Kelola may do it. An open draft's recorded metadata follows; decided versions keep theirs.
+     */
+    async updateMetadata(ctx: TenantContext, id: string, input: MetadataInput) {
+      const { doc, level } = await loadAtLeast(ctx, id, 'contribute');
+      const tags = await tagsOf(id, ctx.tenantId);
+      const before = snapshot(doc, tags);
+      const after = snapshot({ ...input, description: input.description ?? null, effectiveDate: input.effectiveDate ?? null, expiryDate: input.expiryDate ?? null }, input.tags);
+      const changes = metadataChanges(before, after);
+      if (!changes.length) return { changed: false };
+      if (before.confidentiality !== after.confidentiality && doc.ownerId !== ctx.userId && !atLeast(level, 'manage'))
+        throw new ForbiddenError(msg('Hanya pemilik dokumen atau yang punya hak Kelola yang dapat mengubah kerahasiaan.'));
+      await db.transaction(async (tx) => {
+        await tx.update(documents).set({
+          title: after.title, description: after.description, confidentiality: after.confidentiality, effectiveDate: after.effectiveDate, expiryDate: after.expiryDate, updatedAt: new Date(),
+        }).where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.id, id)));
+        await tx.delete(documentTags).where(and(eq(documentTags.tenantId, ctx.tenantId), eq(documentTags.documentId, id)));
+        if (after.tags.length) await tx.insert(documentTags).values(after.tags.map((tag) => ({ tenantId: ctx.tenantId, documentId: id, tag })));
+        await tx.update(documentVersions).set({ metadata: after })
+          .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, id), eq(documentVersions.status, 'draft')));
+        await audit(tx, ctx, 'document.update', 'document', id, { number: doc.number, title: after.title, fields: changes.map((c) => c.field) });
+      });
+      return { changed: true };
+    },
+
+    /**
+     * DMS-FR-010: metadata recorded with two versions and a line diff of their text (older first). Both versions
+     * must be visible to the caller; the comparison shows content, so it is audited like a preview.
+     */
+    async compare(ctx: TenantContext, documentId: string, aId: string, bId: string) {
+      const { doc, level } = await load(ctx, documentId);
+      const rows = await db.select().from(documentVersions)
+        .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, doc.id), inArray(documentVersions.id, [aId, bId])));
+      const visible = rows.filter((v) => versionVisible(level, v, ctx.userId));
+      if (aId === bId || visible.length !== 2) throw new NotFoundError(msg('versi'));
+      const [a, b] = visible.sort((x, y) => x.versionNo - y.versionNo) as [typeof rows[number], typeof rows[number]];
+      const texts = new Map((await db.select({ versionId: documentTexts.versionId, content: documentTexts.content }).from(documentTexts)
+        .where(and(eq(documentTexts.tenantId, ctx.tenantId), inArray(documentTexts.versionId, [a.id, b.id])))).map((t) => [t.versionId, t.content]));
+      const ta = texts.get(a.id), tb = texts.get(b.id);
+      await audit(db, ctx, 'document.compare', 'document', doc.id, { number: doc.number, title: doc.title, from: a.versionNo, version: b.versionNo });
+      const side = (v: typeof a) => ({ id: v.id, versionNo: v.versionNo, fileName: v.fileName, mimeType: v.mimeType, sizeBytes: v.sizeBytes, status: v.status, createdAt: v.createdAt, changeNote: v.changeNote, restoredFrom: v.restoredFrom });
+      return {
+        a: side(a), b: side(b),
+        sameFile: a.sha256 === b.sha256,
+        metadata: metadataChanges(a.metadata, b.metadata),
+        text: ta === undefined || tb === undefined ? { kind: 'missing' as const } : (() => { const d = textDiff(ta, tb); return d ? { kind: 'diff' as const, ...d } : { kind: 'too_large' as const }; })(),
+      };
     },
 
     /** Folders where the caller may upload (Kontribusi and up), labelled with their visible path. */

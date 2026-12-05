@@ -10,6 +10,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { AUDIT_ENTITIES, AUDIT_ENTITY_LABEL, describeAction, detailsLabel, entityLabel } from '@/modules/audit/labels';
 import { auditListParams, auditRepo } from '@/modules/audit/repository';
 import { requireTenantContext } from '@/modules/auth/context';
+import { METADATA_LABEL } from '@/modules/documents/schema';
 import { PAGE_SIZE, canManageUsers, type Role } from '@/modules/shared/policy';
 
 export const generateMetadata = pageTitle('Log audit');
@@ -31,10 +32,12 @@ function change(t: Translator, action: string, d: Record<string, unknown> | null
     case 'user.department_change': return `${str(d.from) ?? t('Tanpa departemen')} → ${str(d.to) ?? t('Tanpa departemen')}`;
     case 'user.role_change': return `${t(ROLE_LABEL[d.from as Role] ?? String(d.from))} → ${t(ROLE_LABEL[d.to as Role] ?? String(d.to))}`;
     case 'document.upload': case 'document.version_upload': case 'document.view': case 'document.download': case 'document.submit':
-    case 'document.approve': case 'document.version_restore': case 'document.draft_delete':
+    case 'document.approve': case 'document.draft_delete':
       return join(version, str(d.fileName), str(d.reason));
+    case 'document.version_restore': return join(version, typeof d.from === 'number' ? t('dari versi {v}', { v: d.from }) : null, str(d.reason));
+    case 'document.compare': return typeof d.from === 'number' && typeof d.version === 'number' ? t('Versi {a} ↔ {b}', { a: d.from, b: d.version }) : null;
     case 'document.reject': return join(version, str(d.reason));
-    case 'document.update': return Array.isArray(d.fields) ? d.fields.map(String).join(', ') : null;
+    case 'document.update': return Array.isArray(d.fields) ? d.fields.map((f) => t(METADATA_LABEL[String(f)] ?? String(f))).join(', ') : null;
     case 'folder.access_change': case 'document.access_change': {
       const lv = (v: unknown) => (str(v) ? t(GRANT_LABEL[v as string] ?? (v as string)) : null);
       if (d.change === 'revoke') return join(str(d.principal), `${lv(d.from) ?? ''} → ${t('dicabut')}`.trim());

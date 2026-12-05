@@ -65,7 +65,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
   return (
     <>
       <Flash messages={{ uploaded: t('Dokumen diunggah sebagai draf'), version: t('Versi baru disimpan sebagai draf') }} />
-      <DetailHeader backHref={doc.folder.visible ? `/folders/${doc.folder.id}` : '/folders'} backLabel={doc.folder.visible ? doc.folder.name : t('Semua folder')}
+      <DetailHeader record backHref={doc.folder.visible ? `/folders/${doc.folder.id}` : '/folders'} backLabel={doc.folder.visible ? doc.folder.name : t('Semua folder')}
         title={doc.title} subtitle={<span data-testid="document-number">{doc.number}</span>}
         badges={<>
           <Badge tone={STATUS_TONE[doc.status]} data-testid="document-status">{t(STATUS_LABEL[doc.status])}</Badge>

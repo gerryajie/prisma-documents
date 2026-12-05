@@ -60,7 +60,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
           {folder.crumbs.map((c) => <span key={c.id} className="flex items-center gap-1"><ChevronRight className="size-3.5" aria-hidden="true" /><Link href={`/folders/${c.id}`} className="hover:text-foreground">{c.name}</Link></span>)}
         </nav>
       )}
-      <DetailHeader backHref={back ? `/folders/${back.id}` : '/folders'} backLabel={back ? back.name : t('Semua folder')} title={folder.name}
+      <DetailHeader record backHref={back ? `/folders/${back.id}` : '/folders'} backLabel={back ? back.name : t('Semua folder')} title={folder.name}
         subtitle={folder.owningDepartment ? t('Departemen pemilik: {name}', { name: folder.owningDepartment }) : t('Tanpa departemen pemilik')}
         badges={<Badge tone={LEVEL_TONE[folder.level]} data-testid="folder-level">{t('Akses Anda: {level}', { level: t(LEVEL_LABEL[folder.level]) })}</Badge>}
         actions={manage ? <>

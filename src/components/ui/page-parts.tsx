@@ -23,15 +23,17 @@ export async function ListToolbar({ basePath, q, placeholder, filtered, hideSear
   );
 }
 
-export function DetailHeader({ backHref, backLabel, title, subtitle, badges, actions }: {
+export function DetailHeader({ backHref, backLabel, title, subtitle, badges, actions, record = false }: {
   backHref: string; backLabel: string; title: string; subtitle?: React.ReactNode; badges?: React.ReactNode; actions?: React.ReactNode;
+  /** The title is record data (a document or folder name), not interface text (`data-record`, checked by the sweep). */
+  record?: boolean;
 }) {
   return (
     <>
       <Link href={backHref} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground"><ArrowLeft className="size-4" /> {backLabel}</Link>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>{badges}</div>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold tracking-tight sm:text-2xl" data-record={record || undefined}>{title}</h1>{badges}</div>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

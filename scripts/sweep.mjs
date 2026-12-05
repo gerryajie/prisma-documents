@@ -1,5 +1,5 @@
 /**
- * Verification sweep (TASKS H11) against a running production build with the demo data seeded:
+ * Verification sweep (TASKS D11) against a running production build with the demo data seeded:
  *   DEMO_PASSWORD=... pnpm db:seed && pnpm build && PORT=3111 pnpm start
  *   DEMO_PASSWORD=... node scripts/sweep.mjs [outDir]          (the password is never printed)
  * 1. Layout/a11y: every page x 390/768/1440 x light/dark for owner, manager and staff: horizontal overflow, controls
@@ -7,10 +7,12 @@
  *    The checker is self-tested first on a deliberately broken page.
  * 2. EN/ZH: interface text (headings, table heads, buttons, labels, navigation) must not contain Indonesian UI words;
  *    a counter-check proves the detector finds them on the Indonesian pages.
- * 3. Security (HRM-NFR-010/011): the owner stores identity and bank numbers for Rina (staff) through the UI. The raw
- *    HTML (including the RSC payload) of every page reachable by other non-HR users must not contain her identity
- *    numbers, salary, net pay, birth date or address; masked values stay masked until the owner or Rina reveals them;
- *    anonymous requests are redirected to /login.
+ * 3. Access (DMS-FR-012, DMS-NFR-003): for a manager and two staff, the raw HTML and the RSC payload of every page
+ *    (lists, search, folders, dashboard, reviews, notifications, trash, audit, and the pages of documents they may
+ *    not open) must not contain the titles or text of Rahasia documents, Terbatas documents outside their
+ *    Kontribusi folders, or other people's drafts; file links of those versions answer 404. Positive controls prove
+ *    the probe sees what it should (owner, an appointed reader, a file the user may read). Anonymous requests go to
+ *    /login; security headers are present.
  * Exit code 1 when anything is found.
  */
 import { mkdirSync } from 'node:fs';
@@ -76,8 +78,9 @@ async function sweep(who, page, errors, paths) {
         errors.length = 0;
         await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle0' });
         const found = await page.evaluate(audit);
-        for (const f of [...found, ...errors.map((e) => `console: ${e}`)]) problems.push(`${who} ${path} ${width} ${theme}: ${f}`);
-        if (width === 390 && theme === 'dark') await page.screenshot({ path: `${OUT}/${who}${path.replace(/[/?=&]/g, '_') || '_'}-390-dark.png`, fullPage: true });
+        // The PDF viewer inside the preview frame logs its own messages; they are not the app's.
+        for (const f of [...found, ...errors.filter((e) => !/pdf|Failed to load resource: the server responded with a status of 404/i.test(e)).map((e) => `console: ${e}`)]) problems.push(`${who} ${path} ${width} ${theme}: ${f}`);
+        if (width === 390 && theme === 'dark') await page.screenshot({ path: `${OUT}/${who}${path.replace(/[/?=&]/g, '_').slice(0, 60) || '_'}-390-dark.png`, fullPage: true });
       }
     }
     pages++;
@@ -86,58 +89,53 @@ async function sweep(who, page, errors, paths) {
 
 /** Raw response body as the signed-in browser receives it (HTML document, or the RSC payload with `rsc: 1`). */
 const raw = (page, path, rsc = false) => page.evaluate(async (url, rsc) => {
-  const res = await fetch(url, { credentials: 'include', headers: rsc ? { rsc: '1' } : {} });
-  return `${res.status} ${await res.text()}`;
+  const res = await fetch(url, { credentials: 'include', headers: rsc ? { rsc: '1' } : {}, redirect: 'manual' });
+  return { status: res.status, body: res.type === 'opaqueredirect' ? '' : await res.text() };
 }, `${BASE}${path}`, rsc);
 
-// --- Real ids from the demo data, and Rina's sensitive values (stored through the UI as the owner).
+// --- Fixtures from the demo data, found as the owner (who sees everything).
 const owner = await login('rahmat');
 const op = owner.page;
-await op.goto(`${BASE}/employees?q=Rina+Marlina`, { waitUntil: 'networkidle0' });
-const rinaHref = await op.$$eval('main a', (as) => as.find((a) => a.textContent.includes('Rina Marlina') && /^\/employees\/[0-9a-f-]{36}$/.test(a.getAttribute('href')))?.getAttribute('href'));
-if (!rinaHref) throw new Error('Rina not found in the employee list');
-const SECRET = { nik: '3175098712340001', npwp: '0912345678901234', bpjsKes: '0001987654321', bpjsTk: '19876543210', bankAccount: '8730019926' };
-await op.goto(`${BASE}${rinaHref}?reveal=1`, { waitUntil: 'networkidle0' });
-await op.waitForFunction(() => { const b = document.querySelector('button[aria-label="Ubah data identitas dan rekening"]'); return b && Object.keys(b).some((k) => k.startsWith('__reactProps')); }, { timeout: 15000 });
-await op.click('button[aria-label="Ubah data identitas dan rekening"]');
-await op.waitForSelector('[role=dialog] input[name=nik]');
-for (const [k, v] of Object.entries(SECRET)) { await op.$eval(`[role=dialog] input[name=${k}]`, (el) => { el.value = ''; }); await op.type(`[role=dialog] input[name=${k}]`, v); }
-await op.$eval('[role=dialog] input[name=bankName]', (el) => { el.value = ''; }); await op.type('[role=dialog] input[name=bankName]', 'Bank Sweep');
-await op.click('[role=dialog] button[type=submit]');
-await op.waitForFunction(() => !document.querySelector('[role=dialog]'), { timeout: 15000 });
-const dd = async (label) => op.$$eval('dt', (dts, l) => dts.find((d) => d.textContent.trim() === l)?.nextElementSibling?.textContent.trim() ?? null, label);
-await op.goto(`${BASE}${rinaHref}`, { waitUntil: 'networkidle0' });
-const salaryText = await dd('Gaji pokok'), birthText = await dd('Tanggal lahir'), address = await dd('Alamat');
-if (!salaryText || !birthText || !address) throw new Error('could not read Rina\'s salary, birth date or address as the owner');
-await op.goto(`${BASE}/payroll`, { waitUntil: 'networkidle0' });
-const periodHref = await op.$$eval('main a', (as) => as.map((a) => a.getAttribute('href')).find((h) => /^\/payroll\/[0-9a-f-]{36}$/.test(h)));
-await op.goto(`${BASE}${periodHref}`, { waitUntil: 'networkidle0' });
-const slipHref = await op.$$eval('main a', (as) => as.find((a) => a.textContent.includes('Rina Marlina') && a.getAttribute('href')?.startsWith('/payroll/slips/'))?.getAttribute('href'))
-  ?? await op.$$eval('main tr', (trs) => trs.find((tr) => tr.textContent.includes('Rina Marlina'))?.querySelector('a[href^="/payroll/slips/"]')?.getAttribute('href'));
-if (!periodHref || !slipHref) throw new Error('payroll period or Rina\'s slip not found');
-await op.goto(`${BASE}${slipHref}`, { waitUntil: 'networkidle0' });
-const netText = await op.$$eval('main *', (els) => {
-  const el = els.find((e) => e.children.length === 0 && /^(Gaji bersih|Take home pay|Diterima)/i.test(e.textContent.trim()));
-  return el?.parentElement?.textContent.match(/Rp\s?[\d.]+/)?.[0] ?? null;
-});
-const digits = (s) => s.replace(/\D/g, '');
-const SECRETS = [...Object.values(SECRET), salaryText, digits(salaryText), birthText, address, ...(netText ? [netText, digits(netText)] : [])];
-const leaks = (body) => SECRETS.filter((s) => s && body.includes(s));
-console.log(`security fixtures ready (${SECRETS.length} values, net pay ${netText ? 'found' : 'NOT found'})`);
-if (!netText) problems.push('security: net pay of Rina\'s slip not found on the owner view');
+const docs = {};
+async function findDoc(title) {
+  await op.goto(`${BASE}/documents?q=${encodeURIComponent(title)}`, { waitUntil: 'networkidle0' });
+  const href = await op.$$eval('main a[href^="/documents/"]', (as, t) => as.find((a) => a.textContent.includes(t) && /^\/documents\/[0-9a-f-]{36}$/.test(a.getAttribute('href')))?.getAttribute('href'), title);
+  if (!href) throw new Error(`demo document not found: ${title} (is the demo seeded?)`);
+  await op.goto(`${BASE}${href}`, { waitUntil: 'networkidle0' });
+  const file = await op.$eval('[data-testid=download-current]', (a) => a.getAttribute('href').replace(/mode=\w+/, 'mode=view'));
+  docs[title] = { href, file };
+  return docs[title];
+}
+// Never for the probed users (Rahasia; Terbatas in Keuangan; other people's drafts, review and rejection).
+const SECRET_ALL = ['PKWT Sinta Dewi', 'PKWT Dimas Prakoso', 'PKWT Lina Marpaung', 'Akta Pendirian dan Perubahan Anggaran Dasar', 'Anggaran Perusahaan 2027',
+  'SPT Masa PPN Oktober 2026', 'Formulir Pengajuan Reimbursement', 'Kebijakan Kerja Jarak Jauh', 'Kebijakan Anti Gratifikasi'];
+const CONTENT_ALL = ['01.234.567.8-005.000', 'Sdr/i Sinta Dewi', 'angka final biaya sewa gudang']; // text inside those documents
+const SECRET_BY_USER = {
+  hendra: [],
+  agus: ['Laporan Keuangan Tahunan 2025', 'Rencana Strategis Penjualan 2027', 'Berita Acara Stock Opname Oktober 2026'],
+  rina: ['Laporan Keuangan Tahunan 2025', 'Rencana Strategis Penjualan 2027', 'Perjanjian Distribusi PT Sumber Rejeki Makmur'],
+};
+for (const t of [...new Set([...SECRET_ALL, ...Object.values(SECRET_BY_USER).flat()])]) await findDoc(t);
+const k3 = await findDoc('SOP Keselamatan Kerja Gudang (K3)');
+const retur = await findDoc('SOP Penanganan Barang Rusak dan Retur'); // in review, reviewer Dewi Lestari
+const pemusnahan = await findDoc('Berita Acara Pemusnahan Barang Kedaluwarsa'); // Rina's draft
+const penerimaan = await findDoc('SOP Penerimaan Barang');
+await op.goto(`${BASE}/folders`, { waitUntil: 'networkidle0' });
+const folderHrefs = [...new Set(await op.$$eval('main a[href^="/folders/"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => /^\/folders\/[0-9a-f-]{36}$/.test(h))))];
+if (folderHrefs.length < 18) problems.push(`fixtures: only ${folderHrefs.length} folders found for the owner`);
+console.log(`fixtures ready: ${Object.keys(docs).length} documents, ${folderHrefs.length} folders`);
 
 // --- Layout / a11y sweep.
 const ownerPaths = [
-  '/dashboard', '/approvals', '/assistant', '/notifications', '/search?q=rina', '/employees', rinaHref, `${rinaHref}/edit`, '/employees/new', '/me',
-  '/attendance', `/attendance?employee=${rinaHref.split('/').pop()}`, '/attendance/corrections', '/attendance/recap', '/attendance/review',
-  '/leave', '/leave/balances', '/leave/calendar', '/leave/types', '/org/departments', '/org/positions', '/org/locations', '/org/schedules', '/org/holidays',
-  '/payroll', periodHref, slipHref, '/payroll/me', '/documents', '/settings/organization', '/settings/users', '/settings/audit',
+  '/dashboard', '/assistant', '/notifications', '/search?q=gudang', '/documents', '/documents?status=effective&sort=title', '/folders', folderHrefs[0],
+  k3.href, `${k3.href}/compare`, `${k3.href}/versions/new`, '/documents/new', '/reviews', '/trash',
+  '/org/departments', '/org/categories', '/settings/organization', '/settings/users', '/settings/audit',
 ];
 await sweep('owner', op, owner.errors, ownerPaths);
 const lestari = await login('lestari');
-await sweep('manager', lestari.page, lestari.errors, ['/dashboard', '/approvals', '/employees', rinaHref, `/attendance?employee=${rinaHref.split('/').pop()}`, '/attendance/recap', '/leave/calendar', '/assistant']);
+await sweep('manager', lestari.page, lestari.errors, ['/dashboard', '/reviews', retur.href, '/folders', '/documents', '/assistant']);
 const rina = await login('rina');
-await sweep('staff', rina.page, rina.errors, ['/dashboard', '/me', '/attendance', '/attendance/corrections', '/leave', '/leave/calendar', '/payroll/me', slipHref, '/notifications']);
+await sweep('staff', rina.page, rina.errors, ['/dashboard', '/documents', '/folders', pemusnahan.href, '/notifications', '/trash']);
 
 // Anonymous pages.
 {
@@ -150,18 +148,18 @@ await sweep('staff', rina.page, rina.errors, ['/dashboard', '/me', '/attendance'
   await p.close();
 }
 
-// --- EN / ZH: interface text must not contain Indonesian UI words (record data such as names is excluded).
-const INDONESIAN = /\b(Belum|Simpan|Tambah|Ubah|Hapus|Semua|Karyawan|Cuti|Absensi|Gaji|Jabatan|Departemen|Atasan|Diajukan|Disetujui|Ditolak|Dibatalkan|Batal|Pilih|Cari|Tidak|Selesai|Ringkasan|Pengaturan|Pengguna|Kantor|Lokasi|Jadwal|Libur|Terlambat|Hadir|Bulan|Hari|Tanggal|Saldo|Koreksi|Persetujuan|Penggajian|Slip|Potongan|Tunjangan)\b/;
+// --- EN / ZH: interface text must not contain Indonesian UI words (record data such as titles is excluded).
+const INDONESIAN = /\b(Belum|Simpan|Tambah|Ubah|Hapus|Semua|Dokumen|Versi|Unggah|Unduh|Tinjauan|Berlaku|Kedaluwarsa|Diarsipkan|Ditolak|Draf|Kategori|Kerahasiaan|Rahasia|Terbatas|Pemilik|Departemen|Pengguna|Pengaturan|Ringkasan|Cari|Pilih|Batal|Tidak|Tanggal|Pratinjau|Bandingkan|Riwayat|Arsipkan|Sampah|Notifikasi|Tanya|Penyimpanan|Pulihkan|Ikuti)\b/;
 const indonesianHits = (page) => page.evaluate((src) => {
   const re = new RegExp(src);
-  const sel = 'h1:not([data-record]), main h2, main h3, th, button, label, legend, nav a, [role=tab], [role=radio], dt, [data-testid=ui]';
-  return [...document.querySelectorAll(sel)].map((e) => e.textContent.trim()).filter((s) => s && re.test(s)).slice(0, 5);
+  const sel = 'h1, main h2, main h3, th, button, label, legend, nav a, [role=tab], [role=radio], dt, [data-testid=ui]';
+  return [...document.querySelectorAll(sel)].filter((e) => !e.closest('[data-record]')).map((e) => e.textContent.trim()).filter((s) => s && re.test(s)).slice(0, 5);
 }, INDONESIAN.source);
 await op.setViewport({ width: 1440, height: 900 });
 let counter = 0;
 for (const path of ownerPaths.slice(0, 5)) { await op.goto(`${BASE}${path}`, { waitUntil: 'networkidle0' }); counter += (await indonesianHits(op)).length; }
 if (counter === 0) problems.push('EN/ZH counter-check: the detector found no Indonesian words on the Indonesian pages');
-for (const [who, s, paths] of [['owner', owner, ownerPaths], ['staff', rina, ['/dashboard', '/me', '/attendance', '/leave', '/payroll/me']]]) {
+for (const [who, s, paths] of [['owner', owner, ownerPaths], ['staff', rina, ['/dashboard', '/documents', '/folders', pemusnahan.href, '/notifications']]]) {
   for (const locale of ['en', 'zh']) {
     await s.page.setCookie({ name: 'dms_locale', value: locale, url: BASE });
     await s.page.setViewport({ width: 1440, height: 900 });
@@ -173,34 +171,46 @@ for (const [who, s, paths] of [['owner', owner, ownerPaths], ['staff', rina, ['/
   await s.page.setCookie({ name: 'dms_locale', value: 'id', url: BASE });
 }
 
-// --- Security: other people's sensitive data never reaches non-HR browsers (HTML and RSC payload).
-const rinaId = rinaHref.split('/').pop();
-const probe = [rinaHref, `${rinaHref}?reveal=1`, `${rinaHref}/edit`, '/employees', '/search?q=Rina', `/attendance?employee=${rinaId}`, '/attendance/recap', '/payroll', periodHref, slipHref,
-  '/dashboard', '/approvals', '/leave/calendar', '/leave/balances', '/settings/audit', '/settings/users', `/documents?employee=${rinaId}`];
+// --- Access: what a manager and two staff must never receive (HTML and RSC payload), and file links.
+const listPaths = ['/dashboard', '/documents', '/documents?q=PKWT', '/documents?q=NPWP', '/documents?q=anggaran', '/documents?status=draft', '/documents?status=in_review',
+  '/documents?status=rejected', '/documents?confidentiality=confidential', '/search?q=Sinta', '/search?q=PPN', '/folders', '/reviews', '/notifications', '/trash', '/assistant',
+  '/settings/audit', '/settings/users', ...folderHrefs];
 let probes = 0;
-for (const user of ['lestari', 'hendra', 'agus']) {
-  const s = user === 'lestari' ? lestari : await login(user);
-  for (const path of probe) for (const rsc of [false, true]) {
-    const body = await raw(s.page, path, rsc); probes++;
-    for (const l of leaks(body)) problems.push(`security: ${user} ${path}${rsc ? ' (rsc)' : ''} contains a sensitive value of Rina (${l.length} chars)`);
+for (const user of ['hendra', 'agus', 'rina']) {
+  const s = user === 'rina' ? rina : await login(user);
+  const markers = [...SECRET_ALL, ...CONTENT_ALL, ...SECRET_BY_USER[user]];
+  const forbidden = [...SECRET_ALL, ...SECRET_BY_USER[user]].map((t) => docs[t]);
+  const paths = [...listPaths, ...forbidden.flatMap((d) => [d.href, `${d.href}/compare`, `${d.href}/versions/new`])];
+  for (const path of paths) for (const rsc of [false, true]) {
+    const { body } = await raw(s.page, path, rsc); probes++;
+    for (const m of markers) if (body.includes(m)) problems.push(`access: ${user} ${path}${rsc ? ' (rsc)' : ''} contains "${m}"`);
   }
-  if (user !== 'lestari') await s.ctx.close();
+  for (const d of forbidden) {
+    const { status } = await raw(s.page, d.file); probes++;
+    if (status !== 404) problems.push(`access: ${user} file ${d.file} -> ${status} (expected 404)`);
+  }
+  if (user !== 'rina') await s.ctx.close();
 }
-// Masked until revealed, for the owner and for Rina herself (positive controls prove the probe sees the values).
-for (const [who, page, path] of [['owner', op, rinaHref], ['rina', rina.page, '/me']]) {
-  const hidden = await raw(page, path), shown = await raw(page, `${path}?reveal=1`);
-  if (hidden.includes(SECRET.nik) || hidden.includes(SECRET.bankAccount)) problems.push(`security: ${who} ${path} shows identity numbers before reveal`);
-  if (!shown.includes(SECRET.nik) || !shown.includes(SECRET.bankAccount)) problems.push(`security: ${who} ${path}?reveal=1 does not show the identity numbers (probe broken?)`);
+// Positive controls: the probe does see these.
+{
+  const pos = async (who, page, path, text) => { const { body } = await raw(page, path); if (!body.includes(text)) problems.push(`access probe broken? ${who} ${path} lacks "${text}"`); };
+  await pos('owner', op, docs['PKWT Sinta Dewi'].href, 'PKWT Sinta Dewi');
+  await pos('owner', op, '/documents?q=NPWP', 'SPT Masa PPN');
+  const hendra = await login('hendra');
+  await pos('hendra (appointed)', hendra.page, docs['Laporan Keuangan Tahunan 2025'].href, 'Laporan Keuangan Tahunan 2025');
+  await hendra.ctx.close();
+  await pos('rina', rina.page, pemusnahan.href, 'Berita Acara Pemusnahan Barang Kedaluwarsa');
+  const { status } = await raw(rina.page, penerimaan.file);
+  if (status !== 200 && !(status >= 300 && status < 400)) problems.push(`access probe broken? rina cannot open a file she may read (${status})`);
 }
-if (!netText || !(await raw(rina.page, slipHref)).includes(netText)) problems.push('security: Rina cannot read her own slip (probe broken?)');
 // Anonymous requests.
-for (const path of [rinaHref, slipHref, '/payroll', '/api/anything']) {
+for (const path of ['/dashboard', k3.href, k3.file, '/api/anything']) {
   const res = await fetch(`${BASE}${path}`, { redirect: 'manual' });
   const loc = res.headers.get('location') ?? '';
   if (!(res.status >= 300 && res.status < 400 && loc.includes('/login'))) problems.push(`security: anonymous ${path} -> ${res.status} ${loc}`);
 }
 const head = await fetch(`${BASE}/login`);
-for (const [h, want] of [['content-security-policy', "frame-ancestors 'none'"], ['x-frame-options', 'DENY'], ['x-content-type-options', 'nosniff'], ['permissions-policy', 'geolocation=(self)'], ['referrer-policy', 'strict-origin-when-cross-origin']]) {
+for (const [h, want] of [['content-security-policy', "frame-ancestors 'none'"], ['x-frame-options', 'DENY'], ['x-content-type-options', 'nosniff'], ['permissions-policy', 'geolocation=()'], ['referrer-policy', 'strict-origin-when-cross-origin']]) {
   if (!(head.headers.get(h) ?? '').includes(want)) problems.push(`security: header ${h} missing "${want}"`);
 }
 if (head.headers.get('x-powered-by')) problems.push('security: x-powered-by header present');
@@ -208,5 +218,5 @@ if (head.headers.get('x-powered-by')) problems.push('security: x-powered-by head
 await owner.ctx.close(); await lestari.ctx.close(); await rina.ctx.close();
 await browser.close();
 
-if (problems.length) { console.log(`${problems.length} finding(s):`); for (const p of [...new Set(problems)].slice(0, 100)) console.log(' -', p); process.exit(1); }
-console.log(`sweep clean: ${pages} pages x 3 widths x 2 themes, EN/ZH interface text (counter-check ${counter} hits on ID), ${probes} security probes as 3 non-HR users`);
+if (problems.length) { console.log(`${problems.length} finding(s):`); for (const p of [...new Set(problems)].slice(0, 120)) console.log(' -', p); process.exit(1); }
+console.log(`sweep clean: ${pages} pages x 3 widths x 2 themes, EN/ZH interface text (counter-check ${counter} hits on ID), ${probes} access probes as 3 non-admin users`);

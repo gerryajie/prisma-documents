@@ -56,7 +56,7 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D10.1 Seed about 60 documents (generated PDF and DOCX files) for the shared demo organisation, versions in every status, grants, expiring documents, audit and notifications (DMS-FR-023)
 
 ## D11: Verification
-- [ ] D11.1 Gates, E2E, `scripts/sweep.mjs` adapted to DMS (pages × widths × themes, EN/ZH text, access probes as non-admin users over HTML, RSC payload, preview and download links)
+- [x] D11.1 Gates, E2E, `scripts/sweep.mjs` adapted to DMS (pages × widths × themes, EN/ZH text, access probes as non-admin users over HTML, RSC payload, preview and download links)
 
 ## Final: finalisation (Product Owner, 2026-12-05: "dikerjakan di finalisasi akhir")
 - [ ] F.1 Fix the add-user role-select reset (DMS-D-009) in CRM, Inventory, Procurement, Projects and HR (commit, push, deploy per app)

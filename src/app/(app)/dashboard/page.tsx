@@ -69,7 +69,7 @@ export default async function DashboardPage() {
           </Table>}
       </Card>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
           <Card data-testid="dashboard-recent">
             <CardHeader className="items-center"><CardTitle>{t('Dokumen terbaru')}</CardTitle>

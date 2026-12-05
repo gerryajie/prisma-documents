@@ -1,6 +1,6 @@
 # PROGRESS: Prisma Documents (app #6)
 
-**Last checkpoint:** 2026-12-06 (D0–D10 done, on GitHub `gerryajie/prisma-documents`, main)
+**Last checkpoint:** 2026-12-06 (D0–D11 done, on GitHub `gerryajie/prisma-documents`, main)
 
 ## Current objective
 Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owner answers 2026-12-05) and ADR-0002, trilingual (D-035): folders with access control, numbered documents with versions and a single-reviewer approval, full-text search, expiry, trash, audit, and AI per document through the Prisma AI Gateway (never for confidential documents). Files in a private Vercel Blob store (DMS-Q-002). No integrations in the MVP (DMS-Q-004).
@@ -17,9 +17,10 @@ Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owne
 - D8 Audit: audit log filters by activity, user and date, per document or organisation-wide; activity card on the document page; direct appointment of readers on a document (also Rahasia), audited; appointees only read (policy fix) (78 tests, E2E 23/23)
 - D9 AI via the Prisma AI Gateway: summary and questions about the version shown with quoted source sections, change summary on the compare page, metadata suggestion in the upload form, "Tanya AI" over the metadata the caller may see; Rahasia never sent; every use audited without storing questions or answers (85 tests, E2E 24/24 with the mock Gateway)
 - D10 Demo data: PT Nusantara Niaga Distribusi with 9 users, 18 folders and 67 documents (81 versions, real generated PDF/DOCX files) in every status, Terbatas and Rahasia, appointment, followers, expiring documents, notifications and audit; seed stores the files and replaces the previous demo with its files (89 tests, E2E 24/24)
+- D11 Verification: typecheck, lint, 89 tests, build, E2E 24/24 with the mock Gateway; `scripts/sweep.mjs` rewritten for DMS: 33 pages x 3 widths x 2 themes for owner, manager and staff (layout, accessible names, labels, ids, console), EN/ZH interface text, 447 access probes as a manager and two staff (HTML and RSC payload of lists, search, folders, dashboard, reviews, notifications, trash, audit and the pages and files of Rahasia, Terbatas and other people's draft documents) with positive controls, anonymous redirects and security headers: clean. Fixed: dashboard overflow on phones (grid without an explicit column); document and folder titles marked as record data
 
 ## Next exact task
-D11 Verification (D11.1 gates, E2E, `scripts/sweep.mjs` adapted to DMS: pages × widths × themes, EN/ZH text, access probes as non-admin users over HTML, RSC payload, preview and download links). Local demo: `pnpm db:seed` with `DEMO_PASSWORD` from `~/.prisma-secrets/documents-local.env` (never print it).
+Waiting for the Product Owner: D12 deploy needs explicit approval (Vercel project `prisma-documents`, Neon database, private Blob store, production env as Sensitive incl. `BLOB_READ_WRITE_TOKEN` available at build for the one-shot demo seed, Gateway `document-management` tenant_mode SQL and the `svc-documents` key). Finalisation F.1/F.2 after that. Verification: `DEMO_PASSWORD=... node scripts/sweep.mjs <outDir>` against a seeded production build (with the mock Gateway for the AI panels).
 
 ## Open items
 - Not verifiable before D12: whether private Blob links open PDFs inline for the preview (local driver does). If not, previews must be streamed through the app instead (small change in `/api/files`).

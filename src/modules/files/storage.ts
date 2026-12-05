@@ -109,9 +109,20 @@ export async function uploadDelegation(key: string, maxBytes: number) {
   return issueSignedToken({ pathname: key, operations: ['put'], maximumSizeInBytes: maxBytes, validUntil: Date.now() + UPLOAD_LINK_MS });
 }
 
-/** Blob driver: presigned GET of one object, valid for DOWNLOAD_LINK_MS. */
-export async function presignedDownloadUrl(key: string): Promise<string> {
+/**
+ * Blob driver: presigned GET of one object, valid for DOWNLOAD_LINK_MS. Blob serves objects inline;
+ * `attachment` adds Blob's `download=1` so the browser saves the file instead of opening it.
+ */
+export async function presignedDownloadUrl(key: string, attachment = false): Promise<string> {
   const validUntil = Date.now() + DOWNLOAD_LINK_MS;
   const token = await issueSignedToken({ pathname: key, operations: ['get'], validUntil });
-  return (await presignUrl(token, { operation: 'get', pathname: key, access: 'private', validUntil })).presignedUrl;
+  const url = (await presignUrl(token, { operation: 'get', pathname: key, access: 'private', validUntil })).presignedUrl;
+  return attachment ? withDownload(url) : url;
+}
+
+/** Adds Blob's `download=1` (not part of the signed payload) to a presigned object link. */
+export function withDownload(url: string): string {
+  const u = new URL(url);
+  u.searchParams.set('download', '1');
+  return u.toString();
 }

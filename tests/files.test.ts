@@ -3,6 +3,7 @@ import { strToU8, zipSync } from 'fflate';
 import { extractText } from '@/modules/files/extract';
 import { safeFileName, sniff } from '@/modules/files/sniff';
 import { sampleDocx, samplePdf, samplePng, samplePptx, sampleXlsx } from '../scripts/sample-files';
+import { withDownload } from '@/modules/files/storage';
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -49,5 +50,15 @@ describe('text extraction (DMS-FR-014)', () => {
     const r = await extractText('txt', text('a'.repeat(1_000_100)));
     expect(r).toMatchObject({ truncated: true });
     expect(r!.content).toHaveLength(1_000_000);
+  });
+});
+
+describe('Blob download links (DMS-FR-013)', () => {
+  it('asks Blob for an attachment and keeps the signature', () => {
+    const url = withDownload('https://store.private.blob.vercel-storage.com/t/v/a.pdf?vercel-blob-signature=abc&vercel-blob-valid-until=1');
+    const u = new URL(url);
+    expect(u.searchParams.get('download')).toBe('1');
+    expect(u.searchParams.get('vercel-blob-signature')).toBe('abc');
+    expect(u.pathname).toBe('/t/v/a.pdf');
   });
 });

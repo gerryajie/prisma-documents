@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ vers
   }
   const noStore = { 'Cache-Control': 'private, no-store' };
   if (storageDriver() === 'blob') {
-    return NextResponse.redirect(await presignedDownloadUrl(file.storageKey), { status: 302, headers: noStore });
+    return NextResponse.redirect(await presignedDownloadUrl(file.storageKey, mode === 'download'), { status: 302, headers: noStore });
   }
   const obj = await localObjectStream(file.storageKey);
   if (!obj) return new NextResponse('Not found', { status: 404 });

@@ -29,21 +29,37 @@ createServer((req, res) => {
       if (!body.appId || !body.externalUserId || !body.message) return fail(res, 400, 'bad_request', 'invalid body');
       if (!body.tenantId) return fail(res, 400, 'bad_request', 'tenantId is required for this application');
       if (!tenants.has(body.tenantId)) return fail(res, 404, 'not_found', 'Tenant not found');
+      const message = String(body.message);
+      const reply = (content) => send(res, 200, {
+        conversationId: '00000000-0000-4000-8000-000000000001', messageId: '00000000-0000-4000-8000-000000000002', content,
+        model: { id: '00000000-0000-4000-8000-000000000003', modelId: 'mock', name: 'Mock Model', provider: 'mock' },
+        usedFallback: false, usage: { inputTokens: null, outputTokens: null, estimatedCost: null, latencyMs: 5 }, citations: [],
+      });
+      // Prisma Documents metadata proposal (DMS-AI-003): a JSON object with the first listed category.
+      if (message.includes('Balas HANYA dengan satu objek JSON')) {
+        const file = message.match(/^Nama file: (.*?) · /m)?.[1] ?? 'dokumen';
+        const code = message.match(/^Kategori: ([A-Z0-9-]+) = /m)?.[1] ?? null;
+        return reply(JSON.stringify({ title: `Mock ${file.replace(/\.[^.]+$/, '')}`, categoryCode: code, tags: ['mock', 'uji'], effectiveDate: null, expiryDate: null,
+          description: 'Deskripsi tiruan dari mock gateway.' }));
+      }
+      // Numbered sections ([§n], Prisma Documents): cite the first and last one sent so the app can show its sources.
+      const cited = [...new Set([...message.matchAll(/^\[§(\d+)\] /gm)].map((m) => m[1]))];
+      const refs = cited.length ? ` [${[cited[0], cited.at(-1)].filter((v, i, a) => a.indexOf(v) === i).map((n) => `§${n}`).join(', ')}]` : '';
       const question = String(body.message).match(/<pertanyaan>\n([\s\S]*?)\n<\/pertanyaan>/)?.[1];
       const turns = (String(body.message).match(/^(Pengguna|Asisten): /gm) ?? []).length;
       if (question) {
         return send(res, 200, {
           conversationId: '00000000-0000-4000-8000-000000000001', messageId: '00000000-0000-4000-8000-000000000002',
-          content: `[MOCK AI] Pertanyaan: ${question.slice(0, 80)}\n- Riwayat: ${turns} pesan\n- Ini jawaban tiruan untuk pengujian.`,
+          content: `[MOCK AI] Pertanyaan: ${question.slice(0, 80)}\n- Riwayat: ${turns} pesan\n- Ini jawaban tiruan untuk pengujian.${refs}`,
           model: { id: '00000000-0000-4000-8000-000000000003', modelId: 'mock', name: 'Mock Model', provider: 'mock' },
           usedFallback: false, usage: { inputTokens: null, outputTokens: null, estimatedCost: null, latencyMs: 5 }, citations: [],
         });
       }
       const task = String(body.message).match(/^Tugas: (.*)$/m)?.[1] ?? '';
-      const first = String(body.message).match(/<data>\n(.*)$/m)?.[1] ?? '';
+      const first = message.match(/<(?:data|dokumen|perbedaan)>\n(.*)$/m)?.[1] ?? '';
       return send(res, 200, {
         conversationId: '00000000-0000-4000-8000-000000000001', messageId: '00000000-0000-4000-8000-000000000002',
-        content: `[MOCK AI] ${first}\n- Tugas diterima: ${task.slice(0, 60)}…\n- Ini jawaban tiruan untuk pengujian.`,
+        content: `[MOCK AI] ${first}\n- Tugas diterima: ${task.slice(0, 60)}…\n- Ini jawaban tiruan untuk pengujian.${refs}`,
         model: { id: '00000000-0000-4000-8000-000000000003', modelId: 'mock', name: 'Mock Model', provider: 'mock' },
         usedFallback: false, usage: { inputTokens: null, outputTokens: null, estimatedCost: null, latencyMs: 5 }, citations: [],
       });

@@ -49,8 +49,8 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D8.1 Audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion (DMS-FR-024)
 
 ## D9: AI via the Prisma AI Gateway
-- [ ] D9.1 Summary and questions about one document with quoted sources; never for Rahasia documents (DMS-AI-001/002, DMS-Q-001)
-- [ ] D9.2 Metadata suggestions on upload, change summary between versions, questions over accessible metadata (DMS-AI-003..005)
+- [x] D9.1 Summary and questions about one document with quoted sources; never for Rahasia documents (DMS-AI-001/002, DMS-Q-001)
+- [x] D9.2 Metadata suggestions on upload, change summary between versions, questions over accessible metadata (DMS-AI-003..005)
 
 ## D10: Demo data
 - [ ] D10.1 Seed about 60 documents (generated PDF and DOCX files) for the shared demo organisation, versions in every status, grants, expiring documents, audit and notifications (DMS-FR-023)

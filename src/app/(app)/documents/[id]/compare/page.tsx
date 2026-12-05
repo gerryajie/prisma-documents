@@ -6,6 +6,8 @@ import { Select } from '@/components/ui/form';
 import { DetailHeader } from '@/components/ui/page-parts';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { getT, pageTitle } from '@/i18n/server';
+import { aiConfig } from '@/lib/ai-gateway';
+import { ChangeSummaryCard } from '@/modules/ai/components';
 import { requireTenantContext } from '@/modules/auth/context';
 import type { DiffRow } from '@/modules/documents/compare';
 import { formatBytes } from '@/modules/documents/format';
@@ -16,6 +18,9 @@ import { NotFoundError } from '@/modules/shared/policy';
 const isId = (v: string | undefined): v is string => !!v && /^[0-9a-f-]{36}$/i.test(v);
 
 export const generateMetadata = pageTitle('Bandingkan versi');
+
+/** AI actions on this page can take longer than the default function timeout (Vercel). */
+export const maxDuration = 90;
 
 /** DMS-FR-010: metadata changes and a line diff of the text between two versions of one document. */
 export default async function ComparePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -62,6 +67,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
         <Button type="submit" variant="outline">{t('Bandingkan')}</Button>
       </form>
 
+      <ChangeSummaryCard key={`${a.id}:${b.id}`} documentId={doc.id} aId={a.id} bId={b.id} from={a.versionNo} to={b.versionNo} enabled={aiConfig() !== null} blocked={doc.confidentiality === 'confidential'} />
       <div className="space-y-6">
         <Card>
           <CardHeader><CardTitle>{t('File')}</CardTitle></CardHeader>

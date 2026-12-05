@@ -469,6 +469,51 @@ await step('audit (D8): direct appointment on a Rahasia document, activity card,
   const read = await page.$$eval('[data-testid=audit-row]', (trs) => trs.map((tr) => tr.innerText));
   if (!read.length || !read.every((r) => /melihat|mengunduh|membandingkan versi/.test(r))) throw new Error('read rows: ' + read.join(' | '));
 });
+await step('ai (D9): summary and questions with sources, change summary, Tanya AI, metadata suggestion, audit', async () => {
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await page.waitForSelector('[data-testid=document-ai]', { timeout: 15000 });
+  if (!(await page.$('[data-testid=ai-summarize]'))) {
+    const why = await page.$eval('[data-testid=ai-blocked]', (el) => el.textContent);
+    if (why.includes('belum dikonfigurasi')) { console.log('SKIP ai (D9): run the server with the mock gateway (scripts/mock-ai-gateway.mjs)'); return; }
+    throw new Error('AI blocked: ' + why);
+  }
+  // DMS-AI-001/002: summary and a question, each with the cited passages from the app's own text.
+  await waitHydrated(page, '[data-testid=ai-summarize]'); await page.click('[data-testid=ai-summarize]');
+  await page.waitForFunction(() => document.querySelector('[data-testid=ai-output]')?.textContent.startsWith('[MOCK AI]') && document.querySelector('[data-testid=document-ai] [data-testid=ai-sources]'), { timeout: 30000 });
+  await page.type('[data-testid=document-ai] [data-testid=ai-question]', 'Berapa batas kas kecil?'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => { const a = document.querySelector('[data-testid=ai-chat-answer]'); return a?.textContent.includes('Pertanyaan: Berapa batas kas kecil?') && a.parentElement.querySelector('[data-testid=ai-sources]'); }, { timeout: 30000 });
+  await page.screenshot({ path: `${OUT}/document-ai.png`, fullPage: true });
+  // DMS-AI-004: change summary on the compare page.
+  await page.goto(`${d3.url}/compare`, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=ai-changes]'); await page.click('[data-testid=ai-changes]');
+  await page.waitForFunction(() => document.querySelector('[data-testid=change-ai] [data-testid=ai-output]')?.textContent.startsWith('[MOCK AI]'), { timeout: 30000 });
+  // DMS-AI-005: Tanya AI over the catalogue.
+  await page.goto(`${BASE}/assistant`, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=ai-question]');
+  await page.type('[data-testid=ai-question]', 'Dokumen apa yang akan kedaluwarsa?'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('[data-testid=ai-chat-answer]')?.textContent.includes('Pertanyaan: Dokumen apa yang akan kedaluwarsa?'), { timeout: 30000 });
+  await page.screenshot({ path: `${OUT}/assistant.png`, fullPage: true });
+  // DMS-AI-003: metadata proposal fills the form; not offered for Rahasia.
+  const txtPath = path.resolve(OUT, 'Prosedur_Gudang.txt');
+  writeFileSync(txtPath, 'Prosedur penerimaan barang di gudang.\n\nPetugas QC memeriksa setiap penerimaan dalam 24 jam.');
+  await page.goto(`${BASE}/documents/new`, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=file-input]');
+  await (await page.$('[data-testid=file-input]')).uploadFile(txtPath);
+  await page.waitForSelector('[data-testid=ai-suggest]', { timeout: 30000 });
+  await waitHydrated(page, '[data-testid=ai-suggest]'); await page.click('[data-testid=ai-suggest]');
+  await page.waitForSelector('[data-testid=ai-suggest-message]', { timeout: 30000 });
+  const form = await page.evaluate(() => ['title', 'categoryId', 'tags', 'description'].map((n) => document.querySelector(`main [name=${n}]`).value));
+  if (form[0] !== 'Mock Prosedur_Gudang' || !form[1] || form[2] !== 'mock, uji' || !form[3]) throw new Error('suggestion not applied: ' + JSON.stringify(form));
+  await page.screenshot({ path: `${OUT}/upload-ai-suggest.png`, fullPage: true });
+  await page.select('main select[name=confidentiality]', 'confidential');
+  await page.waitForSelector('[data-testid=suggest-blocked]', { timeout: 15000 });
+  // Every use is in the audit log (who, which document and version); questions and answers are not stored.
+  const id = d3.url.split('/').pop();
+  await page.goto(`${BASE}/settings/audit?document=${id}&group=ai`, { waitUntil: 'load' });
+  const rows = await page.$$eval('[data-testid=audit-row]', (trs) => trs.map((tr) => tr.innerText));
+  for (const x of ['meringkas dengan AI', 'bertanya ke AI tentang', 'meringkas perubahan dengan AI']) if (!rows.some((r) => r.includes(x))) throw new Error(`audit missing "${x}": ` + rows.join(' | '));
+  if (rows.some((r) => r.includes('Berapa batas'))) throw new Error('question stored in the audit log');
+});
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });
   await page.screenshot({ path: `${OUT}/dashboard-mobile.png` });

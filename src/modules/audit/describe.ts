@@ -28,7 +28,8 @@ export function describeChange(t: Translator, action: string, d: Record<string, 
     case 'document.approve': case 'document.draft_delete':
       return join(version, str(d.fileName), str(d.reason));
     case 'document.version_restore': return join(version, typeof d.from === 'number' ? t('dari versi {v}', { v: d.from }) : null, str(d.reason));
-    case 'document.compare': return typeof d.from === 'number' && typeof d.version === 'number' ? t('Versi {a} ↔ {b}', { a: d.from, b: d.version }) : null;
+    case 'document.ai_summary': case 'document.ai_question': return version;
+    case 'document.ai_changes': case 'document.compare': return typeof d.from === 'number' && typeof d.version === 'number' ? t('Versi {a} ↔ {b}', { a: d.from, b: d.version }) : null;
     case 'document.reject': return join(version, str(d.reason));
     case 'document.update': return Array.isArray(d.fields) ? d.fields.map((f) => t(METADATA_LABEL[String(f)] ?? String(f))).join(', ') : null;
     case 'document.purge': return d.auto ? t('Otomatis setelah {n} hari di tempat sampah', { n: Number(d.days) || 30 }) : null;

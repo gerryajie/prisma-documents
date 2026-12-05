@@ -23,6 +23,8 @@ import { describeChange } from '@/modules/audit/describe';
 import { describeAction } from '@/modules/audit/labels';
 import { auditListParams, auditRepo } from '@/modules/audit/repository';
 import { ROLE_LABEL } from '@/components/layout/nav';
+import { aiConfig } from '@/lib/ai-gateway';
+import { DocumentAiPanel } from '@/modules/ai/components';
 
 const CONF_TONE = { internal: 'neutral', restricted: 'warning', confidential: 'danger' } as const;
 const VERSION_TONE: Record<string, 'neutral' | 'cyan' | 'success' | 'warning'> = { draft: 'neutral', in_review: 'cyan', approved: 'success', rejected: 'warning', superseded: 'neutral' };
@@ -37,6 +39,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const doc = await load((await params).id);
   return { title: `${doc.number} · ${doc.title}` };
 }
+
+/** AI actions on this page can take longer than the default function timeout (Vercel). */
+export const maxDuration = 90;
 
 /** DMS-FR-007/009/011/013: metadata, review, version history, preview and download of one document. */
 export default async function DocumentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -123,6 +128,8 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             {kind === 'image' && src && <div className="border-t p-4"><img src={src} alt={shown!.fileName} className="mx-auto max-h-[70vh]" data-testid="preview-image" /></div>}
             {kind === 'none' && <EmptyState icon={FileText} title={t('Pratinjau tidak tersedia untuk tipe file ini')} description={t('Unduh file untuk membukanya.')} />}
           </Card>
+          {shown && <DocumentAiPanel documentId={doc.id} versionId={shown.id} versionNo={shown.versionNo} enabled={aiConfig() !== null}
+            blocked={doc.confidentiality === 'confidential' ? 'confidential' : !shown.hasText ? 'no_text' : null} />}
           <Card>
             <CardHeader className="items-center">
               <CardTitle>{t('Riwayat versi')}</CardTitle>

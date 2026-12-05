@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, like, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, like, lte, notInArray, notLike, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, type Database } from '@/db/client';
 import { auditEvents, documents, folders, users } from '@/db/schema';
@@ -28,11 +28,11 @@ export function auditRepo(db: Database = getDb()) {
   const folder = and(eq(auditEvents.entityType, 'folder'), eq(folders.tenantId, auditEvents.tenantId), eq(folders.id, auditEvents.entityId));
 
   return {
-    /** `changesOnly` leaves out previews, downloads and comparisons (the document page's short activity list). */
+    /** `changesOnly` leaves out previews, downloads, comparisons and AI use (the document page's short activity list). */
     async list(ctx: TenantContext, p: AuditListParams, pageSize = PAGE_SIZE, opts: { changesOnly?: boolean } = {}) {
       assertCanViewAudit(ctx);
       const filters: (SQL | undefined)[] = [eq(auditEvents.tenantId, ctx.tenantId)];
-      if (opts.changesOnly) filters.push(notInArray(auditEvents.action, AUDIT_GROUP_ACTIONS.read));
+      if (opts.changesOnly) filters.push(notInArray(auditEvents.action, AUDIT_GROUP_ACTIONS.read), notLike(auditEvents.action, 'document.ai_%'));
       if (p.entity) filters.push(eq(auditEvents.entityType, p.entity));
       if (p.group) filters.push(or(...AUDIT_GROUP_ACTIONS[p.group].map((a) => like(auditEvents.action, a))));
       if (p.actor) filters.push(eq(auditEvents.actorId, p.actor));

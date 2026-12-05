@@ -1,9 +1,9 @@
 import 'server-only';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { del, get, issueSignedToken, presignUrl } from '@vercel/blob';
+import { del, get, issueSignedToken, list, presignUrl } from '@vercel/blob';
 
 /**
  * Private file storage (DMS-NFR-001/002, DMS-Q-002). Production uses a Vercel Blob **private** store: browsers upload
@@ -54,6 +54,32 @@ export async function readObject(key: string, maxBytes: number): Promise<Uint8Ar
 export async function deleteObject(key: string): Promise<void> {
   if (storageDriver() === 'local') { await rm(/*turbopackIgnore: true*/ localPath(key), { force: true }); return; }
   await del(key).catch(() => undefined);
+}
+
+/** Every stored object of one tenant with its upload time (housekeeping of uploads never saved, DMS-FR-016). */
+export async function listObjects(tenantId: string): Promise<{ key: string; uploadedAt: Date }[]> {
+  if (!/^[0-9a-f-]{36}$/.test(tenantId)) throw new Error('Invalid tenant id');
+  if (storageDriver() === 'local') {
+    const dir = path.join(localRoot(), tenantId);
+    const entries = await readdir(/*turbopackIgnore: true*/ dir, { recursive: true, withFileTypes: true }).catch(() => []);
+    const out: { key: string; uploadedAt: Date }[] = [];
+    for (const e of entries) {
+      if (!e.isFile()) continue;
+      const full = path.join(e.parentPath, e.name);
+      const key = path.relative(localRoot(), full).split(path.sep).join('/');
+      if (!KEY_RE.test(key)) continue;
+      out.push({ key, uploadedAt: (await stat(/*turbopackIgnore: true*/ full)).mtime });
+    }
+    return out;
+  }
+  const out: { key: string; uploadedAt: Date }[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await list({ prefix: `${tenantId}/`, cursor, limit: 1000 });
+    for (const b of page.blobs) out.push({ key: b.pathname, uploadedAt: new Date(b.uploadedAt) });
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  return out;
 }
 
 /** Local driver only: stores an uploaded body (the route has already checked the caller and the size). */

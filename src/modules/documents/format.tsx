@@ -7,7 +7,7 @@ export function formatBytes(t: Pick<Translator, 'num' | 'intl'>, bytes: number):
 }
 
 /** Badge tone per document status (lists, search, document page). */
-export const STATUS_TONE = { draft: 'neutral', in_review: 'cyan', effective: 'success', rejected: 'warning' } as const;
+export const STATUS_TONE = { draft: 'neutral', in_review: 'cyan', effective: 'success', expired: 'danger', rejected: 'warning', archived: 'neutral' } as const;
 
 /**
  * Search snippet from `ts_headline` with matches between \u0002 and \u0003 (DMS-FR-014). Rendered as text and <mark>

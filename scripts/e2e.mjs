@@ -392,6 +392,47 @@ await step('search (D6): header search for documents and folders, full-text snip
   await page.goto(`${BASE}/documents?q=zzqx`, { waitUntil: 'load' });
   await waitText(page, 'Tidak ada dokumen yang cocok');
 });
+await step('lifecycle (D7): expiry reminder and dashboard, archive, trash and restore', async () => {
+  const inDays = (n) => new Date(Date.now() + 7 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10);
+  const status = () => page.$eval('[data-testid=document-status]', (el) => el.textContent);
+  const confirm = async (label) => {
+    await page.waitForSelector('[role=alertdialog]');
+    await page.$$eval('[role=alertdialog] button', (bs, l) => bs.find((b) => b.textContent.includes(l)).click(), label);
+  };
+  // Expiry in 20 days: the document owner (Dewi) gets the 30-day reminder; the dashboard lists it as expiring.
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await openDialog('Ubah');
+  await page.$eval('[role=dialog] input[name=expiryDate]', (el, v) => { el.value = v; }, inDays(20));
+  await submitDialog();
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]'), { timeout: 15000 });
+  await page.goto(`${BASE}/dashboard`, { waitUntil: 'load' });
+  await page.waitForFunction((n) => { const t = document.querySelector('[data-testid=dashboard-expiring]')?.innerText ?? ''; return t.includes(n) && t.includes('20 hari lagi'); }, { timeout: 15000 }, d3.number);
+  await page.waitForFunction(() => document.querySelector('[data-testid=dashboard-categories]')?.innerText.includes('Berita acara'), { timeout: 15000 });
+  if (!(await page.$('[data-testid=dashboard-storage]'))) throw new Error('storage card missing for the owner');
+  await page.screenshot({ path: `${OUT}/dashboard.png`, fullPage: true });
+  await page.goto(`${BASE}/notifications`, { waitUntil: 'load' });
+  await waitText(page, 'Dokumen kedaluwarsa');
+  // Archive: still readable, frozen; then to the trash, back again, and unarchived.
+  await page.goto(d3.url, { waitUntil: 'load' });
+  await waitHydrated(page, '[data-testid=archive-document]'); await page.click('[data-testid=archive-document]');
+  await confirm('Arsipkan');
+  await page.waitForFunction(() => document.querySelector('[data-testid=document-status]')?.textContent === 'Diarsipkan' && document.querySelector('[data-testid=archived-note]'), { timeout: 15000 });
+  if (await page.evaluate(() => [...document.querySelectorAll('main a')].some((a) => a.textContent.includes('Unggah versi baru')))) throw new Error('new version offered on an archived document');
+  await waitHydrated(page, '[data-testid=trash-document]'); await page.click('[data-testid=trash-document]');
+  await confirm('Pindahkan ke sampah');
+  await page.waitForFunction(() => location.pathname.startsWith('/folders/'), { timeout: 15000 });
+  await page.goto(`${BASE}/trash`, { waitUntil: 'load' });
+  await page.waitForFunction((n) => document.querySelector('[data-testid=trash-row]')?.innerText.includes(n), { timeout: 15000 }, d3.number);
+  await page.screenshot({ path: `${OUT}/trash.png`, fullPage: true });
+  await waitHydrated(page, '[data-testid=restore-document]'); await page.click('[data-testid=restore-document]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid=trash-row]'), { timeout: 15000 });
+  await page.goto(d3.url, { waitUntil: 'load' });
+  if ((await status()) !== 'Diarsipkan') throw new Error('restored document is not archived');
+  await waitHydrated(page, '[data-testid=unarchive-document]'); await page.click('[data-testid=unarchive-document]');
+  await page.waitForFunction(() => document.querySelector('[data-testid=document-status]')?.textContent === 'Berlaku', { timeout: 15000 });
+  await page.goto(`${BASE}/settings/audit?entity=document`, { waitUntil: 'load' });
+  for (const x of ['mengarsipkan', 'memindahkan ke sampah', 'membuka arsip']) await waitText(page, x);
+});
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });
   await page.screenshot({ path: `${OUT}/dashboard-mobile.png` });

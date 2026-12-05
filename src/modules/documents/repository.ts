@@ -13,7 +13,7 @@ import { deleteObject, keyBelongsTo, readObject } from '@/modules/files/storage'
 import { DomainError, ForbiddenError, NotFoundError, PAGE_SIZE, isUniqueViolation, likePattern, type TenantContext } from '@/modules/shared/policy';
 import { audit } from '@/modules/shared/repository';
 import { metadataChanges, textDiff } from './compare';
-import { documentStatus, type DocumentSearchParams, type MetadataInput, type NewDocumentInput, type NewVersionInput } from './schema';
+import { documentStatus, type DocumentSearchParams, type DocumentStatus, type MetadataInput, type NewDocumentInput, type NewVersionInput } from './schema';
 
 const MB = 1024 * 1024;
 const OPEN = ['draft', 'in_review'] as const;
@@ -24,6 +24,24 @@ const snapshot = (d: Pick<DocRow, 'title' | 'description' | 'confidentiality' | 
 });
 const openVersionTaken = () => new DomainError(msg('Dokumen ini sudah punya draf atau versi yang sedang ditinjau. Selesaikan atau buang dulu sebelum menambah versi baru.'));
 const jakartaYear = () => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date()));
+
+/** Latest version (number and status) per document of a tenant, for list statuses. */
+export function latestVersions(db: Database, tenantId: string) {
+  return db.$with('latest').as(db.selectDistinctOn([documentVersions.documentId], { documentId: documentVersions.documentId, id: documentVersions.id, status: documentVersions.status })
+    .from(documentVersions).where(eq(documentVersions.tenantId, tenantId)).orderBy(documentVersions.documentId, desc(documentVersions.versionNo)));
+}
+
+/** `documentStatus` in SQL (lists, filters, dashboard counts); `latest` is `latestVersions(...)`, left-joined. */
+export function statusSql(latest: ReturnType<typeof latestVersions>) {
+  return sql<DocumentStatus>`case when ${documents.archivedAt} is not null then 'archived'
+    when ${documents.currentVersionId} is not null then case when ${documents.expiryDate} < (now() at time zone 'Asia/Jakarta')::date then 'expired' else 'effective' end
+    when ${latest.status} = 'in_review' then 'in_review' when ${latest.status} = 'rejected' then 'rejected' else 'draft' end`;
+}
+
+/** Archived documents are frozen (DMS-FR-016): no new version, restore, metadata edit or review until unarchived. */
+export function assertNotArchived(doc: Pick<DocRow, 'archivedAt'>) {
+  if (doc.archivedAt) throw new DomainError(msg('Dokumen ini diarsipkan. Buka arsipnya dulu untuk mengubahnya.'));
+}
 
 /** The folder's owning department: the nearest folder on the path with one (DMS-D-010). */
 function owningDepartment(scope: AccessScope, folderId: string): string | null {
@@ -172,18 +190,16 @@ export function documentsRepo(db: Database = getDb()) {
     async listInFolder(ctx: TenantContext, folderId: string) {
       const scope = await access.scope(ctx);
       scope.require(folderId, 'view');
-      const latest = db.$with('latest').as(db.selectDistinctOn([documentVersions.documentId], { documentId: documentVersions.documentId, status: documentVersions.status })
-        .from(documentVersions).where(eq(documentVersions.tenantId, ctx.tenantId)).orderBy(documentVersions.documentId, desc(documentVersions.versionNo)));
-      const rows = await db.with(latest).select({
-        id: documents.id, number: documents.number, title: documents.title, confidentiality: documents.confidentiality, currentVersionId: documents.currentVersionId,
-        expiryDate: documents.expiryDate, updatedAt: documents.updatedAt, categoryName: categories.name, ownerName: users.name, latestStatus: latest.status,
+      const latest = latestVersions(db, ctx.tenantId);
+      return db.with(latest).select({
+        id: documents.id, number: documents.number, title: documents.title, confidentiality: documents.confidentiality,
+        expiryDate: documents.expiryDate, updatedAt: documents.updatedAt, categoryName: categories.name, ownerName: users.name, status: statusSql(latest),
       }).from(documents)
         .innerJoin(categories, and(eq(categories.tenantId, documents.tenantId), eq(categories.id, documents.categoryId)))
         .innerJoin(users, and(eq(users.tenantId, documents.tenantId), eq(users.id, documents.ownerId)))
         .leftJoin(latest, eq(latest.documentId, documents.id))
         .where(and(eq(documents.tenantId, ctx.tenantId), eq(documents.folderId, folderId), isNull(documents.deletedAt), visibleDocumentsSql(scope)))
         .orderBy(desc(documents.updatedAt)).limit(200);
-      return rows.map((r) => ({ ...r, status: documentStatus(r.currentVersionId, r.latestStatus) }));
     },
 
     /** One document with the versions the caller may see (DMS-FR-009 history, DMS-FR-013 preview). */
@@ -207,7 +223,7 @@ export function documentsRepo(db: Database = getDb()) {
       const open = all.find((v) => (OPEN as readonly string[]).includes(v.status));
       const versions = all.filter((v) => versionVisible(level, v, ctx.userId));
       const tags = await tagsOf(doc.id, ctx.tenantId);
-      const contribute = atLeast(level, 'contribute');
+      const contribute = atLeast(level, 'contribute') && !doc.archivedAt;
       const [follow] = await db.select({ u: documentFollowers.userId }).from(documentFollowers)
         .where(and(eq(documentFollowers.tenantId, ctx.tenantId), eq(documentFollowers.documentId, doc.id), eq(documentFollowers.userId, ctx.userId))).limit(1);
       const can = {
@@ -219,6 +235,12 @@ export function documentsRepo(db: Database = getDb()) {
       };
       // DMS-FR-011: what the caller may do with the open version (the review repository re-checks every rule).
       const openShown = open && versions.some((v) => v.id === open.id) ? open : null;
+      const manage = atLeast(level, 'manage');
+      const lifecycle = {
+        archive: manage && !doc.archivedAt && !!doc.currentVersionId && !open,
+        unarchive: manage && !!doc.archivedAt,
+        trash: (manage || doc.ownerId === ctx.userId) && (!doc.currentVersionId || !!doc.archivedAt) && open?.status !== 'in_review',
+      };
       const review = {
         submit: !!openShown && openShown.status === 'draft' && contribute && (openShown.uploadedBy === ctx.userId || atLeast(level, 'manage')),
         withdraw: !!openShown && openShown.status === 'in_review' && (openShown.submittedBy === ctx.userId || openShown.uploadedBy === ctx.userId),
@@ -232,10 +254,10 @@ export function documentsRepo(db: Database = getDb()) {
         openVersion: openShown, following: Boolean(follow), review,
         can: {
           edit: can.edit, changeConfidentiality: can.changeConfidentiality, newVersion: can.newVersion,
-          restore: versions.filter(can.restore).map((v) => v.id), discard: versions.filter(can.discard).map((v) => v.id),
+          restore: versions.filter(can.restore).map((v) => v.id), discard: versions.filter(can.discard).map((v) => v.id), ...lifecycle,
         },
         folder: { id: folder.id, name: folder.name, visible: scope.levels.has(folder.id) },
-        status: documentStatus(doc.currentVersionId, versions[0]?.status ?? null),
+        status: documentStatus(doc.currentVersionId, versions[0]?.status ?? null, doc),
       };
     },
 
@@ -255,6 +277,7 @@ export function documentsRepo(db: Database = getDb()) {
     /** DMS-FR-009 step 1 of a new version: Kontribusi on the document, no open version, type and size. */
     async prepareVersionUpload(ctx: TenantContext, documentId: string, input: { fileName: string; size: number }) {
       const { doc } = await loadAtLeast(ctx, documentId, 'contribute');
+      assertNotArchived(doc);
       const [open] = await db.select({ id: documentVersions.id }).from(documentVersions)
         .where(and(eq(documentVersions.tenantId, ctx.tenantId), eq(documentVersions.documentId, doc.id), inArray(documentVersions.status, [...OPEN]))).limit(1);
       if (open) throw openVersionTaken();
@@ -280,6 +303,7 @@ export function documentsRepo(db: Database = getDb()) {
         const tags = await tagsOf(documentId, ctx.tenantId);
         const created = await db.transaction(async (tx) => {
           const { doc, hasOpen } = await lockDocument(tx, ctx, documentId);
+          assertNotArchived(doc);
           if (hasOpen) throw openVersionTaken();
           const versionNo = doc.latestVersionNo + 1;
           const [version] = await tx.insert(documentVersions).values({
@@ -310,6 +334,7 @@ export function documentsRepo(db: Database = getDb()) {
       const tags = await tagsOf(v.documentId, ctx.tenantId);
       return db.transaction(async (tx) => {
         const { doc, hasOpen } = await lockDocument(tx, ctx, v.documentId);
+        assertNotArchived(doc);
         if (hasOpen) throw openVersionTaken();
         if (doc.currentVersionId === v.id) throw new DomainError(msg('Versi ini sedang berlaku.'));
         const versionNo = doc.latestVersionNo + 1;
@@ -356,6 +381,7 @@ export function documentsRepo(db: Database = getDb()) {
      */
     async updateMetadata(ctx: TenantContext, id: string, input: MetadataInput) {
       const { doc, level } = await loadAtLeast(ctx, id, 'contribute');
+      assertNotArchived(doc);
       const tags = await tagsOf(id, ctx.tenantId);
       const before = snapshot(doc, tags);
       const after = snapshot({ ...input, description: input.description ?? null, effectiveDate: input.effectiveDate ?? null, expiryDate: input.expiryDate ?? null }, input.tags);
@@ -408,9 +434,8 @@ export function documentsRepo(db: Database = getDb()) {
      */
     async search(ctx: TenantContext, p: DocumentSearchParams, pageSize = PAGE_SIZE) {
       const scope = await access.scope(ctx);
-      const latest = db.$with('latest').as(db.selectDistinctOn([documentVersions.documentId], { documentId: documentVersions.documentId, id: documentVersions.id, status: documentVersions.status })
-        .from(documentVersions).where(eq(documentVersions.tenantId, ctx.tenantId)).orderBy(documentVersions.documentId, desc(documentVersions.versionNo)));
-      const statusSql = sql<string>`case when ${documents.currentVersionId} is not null then 'effective' when ${latest.status} = 'in_review' then 'in_review' when ${latest.status} = 'rejected' then 'rejected' else 'draft' end`;
+      const latest = latestVersions(db, ctx.tenantId);
+      const status = statusSql(latest);
       const where: SQL[] = [eq(documents.tenantId, ctx.tenantId), isNull(documents.deletedAt), visibleDocumentsSql(scope)];
       const q = p.q?.trim() ?? '';
       const tsq = sql`(websearch_to_tsquery('indonesian', ${q}) || websearch_to_tsquery('english', ${q}))`;
@@ -429,7 +454,7 @@ export function documentsRepo(db: Database = getDb()) {
         if (p.sub !== '0') for (let grew = true; grew;) { grew = false; for (const f of scope.folders.values()) if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
         where.push(inArray(documents.folderId, [...ids]));
       }
-      if (p.status) where.push(sql`${statusSql} = ${p.status}`);
+      if (p.status) where.push(sql`${status} = ${p.status}`);
       if (p.confidentiality) where.push(eq(documents.confidentiality, p.confidentiality));
       if (p.owner) where.push(eq(documents.ownerId, p.owner));
       const dateCol = p.dateField === 'effective' ? sql`${documents.effectiveDate}` : p.dateField === 'expiry' ? sql`${documents.expiryDate}` : sql`(${documents.updatedAt} at time zone 'Asia/Jakarta')::date`;
@@ -447,7 +472,7 @@ export function documentsRepo(db: Database = getDb()) {
       const rows = await db.with(latest).select({
         id: documents.id, number: documents.number, title: documents.title, confidentiality: documents.confidentiality, folderId: documents.folderId,
         expiryDate: documents.expiryDate, effectiveDate: documents.effectiveDate, updatedAt: documents.updatedAt, categoryName: categories.name, ownerName: users.name,
-        status: statusSql, snippet, total: sql<number>`count(*) over()`.mapWith(Number),
+        status, snippet, total: sql<number>`count(*) over()`.mapWith(Number),
       }).from(documents)
         .innerJoin(categories, and(eq(categories.tenantId, documents.tenantId), eq(categories.id, documents.categoryId)))
         .innerJoin(users, and(eq(users.tenantId, documents.tenantId), eq(users.id, documents.ownerId)))
@@ -457,7 +482,7 @@ export function documentsRepo(db: Database = getDb()) {
       const folderName = (id: string) => (scope.levels.has(id) ? scope.folders.get(id)?.name ?? null : null);
       return {
         total: rows[0]?.total ?? 0,
-        rows: rows.map(({ total: _t, ...r }) => ({ ...r, status: r.status as ReturnType<typeof documentStatus>, folderName: folderName(r.folderId) })),
+        rows: rows.map(({ total: _t, ...r }) => ({ ...r, folderName: folderName(r.folderId) })),
       };
     },
 

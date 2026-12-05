@@ -10,15 +10,13 @@ import { requireTenantContext } from '@/modules/auth/context';
 import { STATUS_TONE, Snippet } from '@/modules/documents/format';
 import { documentsRepo } from '@/modules/documents/repository';
 import {
-  CONFIDENTIALITY, CONFIDENTIALITY_LABEL, DATE_FIELD_LABEL, SEARCH_DATE_FIELDS, SEARCH_SORTS, SORT_LABEL, STATUS_LABEL, documentSearchParams, type DocumentStatus,
+  CONFIDENTIALITY, CONFIDENTIALITY_LABEL, DATE_FIELD_LABEL, DOCUMENT_STATUSES, SEARCH_DATE_FIELDS, SEARCH_SORTS, SORT_LABEL, STATUS_LABEL, documentSearchParams,
 } from '@/modules/documents/schema';
 import { categoryLabel } from '@/modules/org/defaults';
 import { orgRepo } from '@/modules/org/repository';
 import { PAGE_SIZE } from '@/modules/shared/policy';
 
 export const generateMetadata = pageTitle('Semua dokumen');
-
-const STATUSES: DocumentStatus[] = ['draft', 'in_review', 'effective', 'rejected'];
 
 /** DMS-FR-014/021: every document the caller may see, with full-text search, filters, sorting and paging. */
 export default async function DocumentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -46,7 +44,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
             <option value="">{t('Semua folder')}</option>{options.folders.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </Select>
           <Select name="status" defaultValue={p.status ?? ''} aria-label={t('Status')} className={sel}>
-            <option value="">{t('Semua status')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_LABEL[s])}</option>)}
+            <option value="">{t('Semua status')}</option>{DOCUMENT_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_LABEL[s])}</option>)}
           </Select>
           <Select name="confidentiality" defaultValue={p.confidentiality ?? ''} aria-label={t('Kerahasiaan')} className={sel}>
             <option value="">{t('Semua kerahasiaan')}</option>{CONFIDENTIALITY.map((c) => <option key={c} value={c}>{t(CONFIDENTIALITY_LABEL[c])}</option>)}

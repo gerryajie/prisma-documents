@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { msg } from '@/i18n/translate';
+import { todayWib } from '@/lib/dates';
 import { listParams, optionalText } from '@/modules/shared/policy';
 import type { Confidentiality } from '@/modules/access/policy';
 
@@ -77,15 +78,27 @@ export const prepareUploadInput = z.object({
   size: z.number().int().positive(),
 });
 
-export type DocumentStatus = 'draft' | 'in_review' | 'effective' | 'rejected';
-export const STATUS_LABEL: Record<DocumentStatus, string> = { draft: msg('Draf'), in_review: msg('Ditinjau'), effective: msg('Berlaku'), rejected: msg('Ditolak') };
+export type DocumentStatus = 'draft' | 'in_review' | 'effective' | 'expired' | 'rejected' | 'archived';
+export const DOCUMENT_STATUSES: readonly DocumentStatus[] = ['draft', 'in_review', 'effective', 'expired', 'rejected', 'archived'];
+export const STATUS_LABEL: Record<DocumentStatus, string> = {
+  draft: msg('Draf'), in_review: msg('Ditinjau'), effective: msg('Berlaku'), expired: msg('Kedaluwarsa'), rejected: msg('Ditolak'), archived: msg('Diarsipkan'),
+};
 export const VERSION_STATUS_LABEL: Record<string, string> = {
   draft: msg('Draf'), in_review: msg('Ditinjau'), approved: msg('Berlaku'), rejected: msg('Ditolak'), superseded: msg('Digantikan'),
 };
 
-/** Document status shown in lists: effective when a version is in force, otherwise the latest version's state. */
-export function documentStatus(currentVersionId: string | null, latestStatus: string | null): DocumentStatus {
-  if (currentVersionId) return 'effective';
+/** DMS-FR-015 reminder thresholds (days before the expiry date) and DMS-FR-016 trash retention. */
+export const EXPIRY_REMINDER_DAYS = [60, 30, 7] as const;
+export const TRASH_DAYS = 30;
+
+/**
+ * Document status shown everywhere (DMS-FR-015/016): Diarsipkan when archived; with a version in force Berlaku, or
+ * Kedaluwarsa once the expiry date has passed (WIB); otherwise the latest version's state. Same rule as `statusSql`.
+ */
+export function documentStatus(currentVersionId: string | null, latestStatus: string | null,
+  life: { archivedAt: Date | null; expiryDate: string | null } = { archivedAt: null, expiryDate: null }, today = todayWib()): DocumentStatus {
+  if (life.archivedAt) return 'archived';
+  if (currentVersionId) return life.expiryDate && life.expiryDate < today ? 'expired' : 'effective';
   return latestStatus === 'in_review' ? 'in_review' : latestStatus === 'rejected' ? 'rejected' : 'draft';
 }
 
@@ -98,7 +111,7 @@ export const documentSearchParams = listParams.extend({
   folder: z.uuid().optional().catch(undefined),
   /** "0" = only the folder itself; anything else includes its subfolders. */
   sub: z.enum(['0', '1']).optional().catch(undefined),
-  status: z.enum(['draft', 'in_review', 'effective', 'rejected']).optional().catch(undefined),
+  status: z.enum(DOCUMENT_STATUSES as [DocumentStatus, ...DocumentStatus[]]).optional().catch(undefined),
   confidentiality: z.enum(CONFIDENTIALITY as [Confidentiality, ...Confidentiality[]]).optional().catch(undefined),
   owner: z.uuid().optional().catch(undefined),
   dateField: z.enum(SEARCH_DATE_FIELDS).optional().catch(undefined),

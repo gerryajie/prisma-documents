@@ -8,7 +8,8 @@ import { requireTenantContext } from '@/modules/auth/context';
 import { AddGrantButton, DeleteFolderButton, EditFolderButton, GrantRowActions, MoveFolderButton, NewFolderButton } from '@/modules/folders/components';
 import { foldersRepo } from '@/modules/folders/repository';
 import { documentsRepo } from '@/modules/documents/repository';
-import { CONFIDENTIALITY_LABEL, STATUS_LABEL, type DocumentStatus } from '@/modules/documents/schema';
+import { CONFIDENTIALITY_LABEL, STATUS_LABEL } from '@/modules/documents/schema';
+import { STATUS_TONE } from '@/modules/documents/format';
 import { categoryLabel } from '@/modules/org/defaults';
 import { Button } from '@/components/ui/button';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -18,7 +19,6 @@ import { NotFoundError } from '@/modules/shared/policy';
 import type { Level } from '@/modules/access/policy';
 
 const LEVEL_TONE: Record<Level, 'neutral' | 'cyan' | 'brand'> = { view: 'neutral', contribute: 'cyan', manage: 'brand' };
-const DOC_TONE: Record<DocumentStatus, 'neutral' | 'cyan' | 'success' | 'warning'> = { draft: 'neutral', in_review: 'cyan', effective: 'success', rejected: 'warning' };
 
 async function load(id: string) {
   const ctx = await requireTenantContext();
@@ -101,7 +101,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
                       <TD><Link href={`/documents/${d.id}`} className="font-medium hover:text-primary">{d.title}</Link>
                         <p className="text-xs text-muted">{d.number}{d.confidentiality !== 'internal' ? ` · ${t(CONFIDENTIALITY_LABEL[d.confidentiality])}` : ''}</p></TD>
                       <TD className="hidden text-muted md:table-cell">{categoryLabel(t, d.categoryName)}</TD>
-                      <TD><Badge tone={DOC_TONE[d.status]}>{t(STATUS_LABEL[d.status])}</Badge></TD>
+                      <TD><Badge tone={STATUS_TONE[d.status]}>{t(STATUS_LABEL[d.status])}</Badge></TD>
                       <TD className="hidden whitespace-nowrap text-muted lg:table-cell">{date.format(d.updatedAt)}</TD>
                     </TR>
                   ))}

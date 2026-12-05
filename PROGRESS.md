@@ -1,6 +1,6 @@
 # PROGRESS: Prisma Documents (app #6)
 
-**Last checkpoint:** 2026-12-05 (D0–D6 done, on GitHub `gerryajie/prisma-documents`, main)
+**Last checkpoint:** 2026-12-06 (D0–D7 done, on GitHub `gerryajie/prisma-documents`, main)
 
 ## Current objective
 Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owner answers 2026-12-05) and ADR-0002, trilingual (D-035): folders with access control, numbered documents with versions and a single-reviewer approval, full-text search, expiry, trash, audit, and AI per document through the Prisma AI Gateway (never for confidential documents). Files in a private Vercel Blob store (DMS-Q-002). No integrations in the MVP (DMS-Q-004).
@@ -13,11 +13,12 @@ Build the Prisma Documents MVP to Gate 2 per PRS-PRD-DMS-001 (v0.6, Product Owne
 - D4 Versions: new version with a required change note, restore an older version as a new draft, discard a draft, metadata edit with per-version metadata records, compare two versions (metadata and text diff), all audited (62 tests, E2E 18/18)
 - D5 Review workflow: submit to one eligible reviewer, approve (supersedes the previous version) or reject with a reason, withdraw, reassign (owner/admin), "Tinjauan saya" with nav badge, notifications to reviewer, uploader, owner and followers under the access policy, follow a document (66 tests, E2E 20/20)
 - D6 Search: full-text search in Indonesian and English over the text in force plus number, title, tags and description, highlighted snippets, "Semua dokumen" list with filters (category, folder with subfolders, status, confidentiality, owner, date range), sorts and paging, header search for documents and folders, all under the access policy (70 tests, E2E 21/21)
+- D7 Lifecycle and dashboard: Kedaluwarsa and Diarsipkan statuses, expiry reminders 60/30/7 days to the document owner, archive/unarchive (frozen while archived), trash with 30-day restore, permanent delete by owner/admin, automatic purge and orphan-upload cleanup, dashboard with category × status counts, expiring soon, my reviews, recent documents and storage (75 tests, E2E 22/22)
 
 ## Next exact task
-D7 Lifecycle and dashboard (D7.1 expiry: "Kedaluwarsa" status and reminders 60/30/7 days).
+D8 Audit (D8.1 audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion).
 
 ## Open items
 - Not verifiable before D12: whether private Blob links open PDFs inline for the preview (local driver does). If not, previews must be streamed through the app instead (small change in `/api/files`).
-- Uploads prepared but never saved leave an orphan object; cleanup comes with the trash and permanent delete (D7.2).
+- No scheduler: expiry reminders appear when the owner opens the app, and the trash is emptied when an owner/admin opens it (DMS-D-017). A daily Vercel cron would need a `CRON_SECRET` (D12 decision).
 - Finalisation (Product Owner, 2026-12-05): F.1 add-user role-select fix in the five live apps; F.2 confirm the Terbatas rule (DMS-D-011).

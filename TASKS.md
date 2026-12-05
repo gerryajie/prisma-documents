@@ -41,9 +41,9 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D6.2 Header search for documents and folders (DMS-FR-022, DMS-D-007)
 
 ## D7: Lifecycle and dashboard
-- [ ] D7.1 Expiry: "Kedaluwarsa" status, reminders 60/30/7 days (DMS-FR-015)
-- [ ] D7.2 Trash with 30-day restore and permanent delete; archive and unarchive (DMS-FR-016)
-- [ ] D7.3 Dashboard: counts per category and status, waiting for my review, expiring soon, recent documents (DMS-FR-017)
+- [x] D7.1 Expiry: "Kedaluwarsa" status, reminders 60/30/7 days (DMS-FR-015)
+- [x] D7.2 Trash with 30-day restore and permanent delete; archive and unarchive (DMS-FR-016)
+- [x] D7.3 Dashboard: counts per category and status, waiting for my review, expiring soon, recent documents (DMS-FR-017)
 
 ## D8: Audit
 - [ ] D8.1 Audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion (DMS-FR-024)

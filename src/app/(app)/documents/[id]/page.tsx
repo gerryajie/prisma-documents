@@ -1,4 +1,4 @@
-import { ClipboardCheck, Download, Eye, FilePlus2, FileText, GitCompareArrows } from 'lucide-react';
+import { Archive, CalendarX2, ClipboardCheck, Download, Eye, FilePlus2, FileText, GitCompareArrows } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge, Card, CardHeader, CardTitle, EmptyState } from '@/components/ui/display';
@@ -12,14 +12,14 @@ import {
   ApproveVersionButton, DiscardDraftButton, EditMetadataButton, FollowButton, ReassignReviewerButton, RejectVersionButton, RestoreVersionButton, SubmitReviewButton,
   WithdrawReviewButton,
 } from '@/modules/documents/components';
-import { formatBytes } from '@/modules/documents/format';
+import { STATUS_TONE, formatBytes } from '@/modules/documents/format';
+import { ArchiveButton, TrashButton, UnarchiveButton } from '@/modules/lifecycle/components';
 import { documentsRepo } from '@/modules/documents/repository';
 import { reviewRepo } from '@/modules/reviews/repository';
-import { CONFIDENTIALITY_LABEL, STATUS_LABEL, VERSION_STATUS_LABEL, type DocumentStatus } from '@/modules/documents/schema';
+import { CONFIDENTIALITY_LABEL, STATUS_LABEL, VERSION_STATUS_LABEL } from '@/modules/documents/schema';
 import { categoryLabel } from '@/modules/org/defaults';
 import { NotFoundError } from '@/modules/shared/policy';
 
-const STATUS_TONE: Record<DocumentStatus, 'neutral' | 'cyan' | 'success' | 'warning'> = { draft: 'neutral', in_review: 'cyan', effective: 'success', rejected: 'warning' };
 const CONF_TONE = { internal: 'neutral', restricted: 'warning', confidential: 'danger' } as const;
 const VERSION_TONE: Record<string, 'neutral' | 'cyan' | 'success' | 'warning'> = { draft: 'neutral', in_review: 'cyan', approved: 'success', rejected: 'warning', superseded: 'neutral' };
 
@@ -64,8 +64,21 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             title: doc.title, description: doc.description, confidentiality: doc.confidentiality, effectiveDate: doc.effectiveDate, expiryDate: doc.expiryDate, tags: doc.tags.join(', '),
           }} />}
           <FollowButton documentId={doc.id} following={doc.following} />
+          {doc.can.archive && <ArchiveButton documentId={doc.id} />}
+          {doc.can.unarchive && <UnarchiveButton documentId={doc.id} />}
+          {doc.can.trash && <TrashButton documentId={doc.id} />}
           {doc.can.newVersion && <Button asChild><Link href={`/documents/${doc.id}/versions/new`}><FilePlus2 /> {t('Unggah versi baru')}</Link></Button>}
         </>} />
+
+      {doc.archivedAt && <Card className="mb-6" data-testid="archived-note"><div className="flex items-start gap-3 px-5 py-4 text-sm">
+        <Archive className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden="true" />
+        <p>{t('Diarsipkan {date}. Dokumen tetap dapat dibaca, tetapi tidak dapat diubah sampai arsipnya dibuka.', { date: dateTime.format(doc.archivedAt) })}
+          {doc.can.trash ? ` ${t('Dokumen yang diarsipkan dapat dihapus.')}` : ''}</p>
+      </div></Card>}
+      {doc.status === 'expired' && <Card className="mb-6" data-testid="expired-note"><div className="flex items-start gap-3 px-5 py-4 text-sm">
+        <CalendarX2 className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
+        <p>{t('Masa berlaku dokumen ini habis pada {date}. Unggah versi baru dengan tanggal kedaluwarsa baru, atau arsipkan dokumen ini.', { date: day(doc.expiryDate) })}</p>
+      </div></Card>}
 
       {open && <Card className="mb-6" data-testid="review-panel">
         <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">

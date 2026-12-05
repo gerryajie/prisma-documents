@@ -368,6 +368,30 @@ await step('reviews (D5): reject with a required reason, the uploader is notifie
   for (const x of ['mengajukan', 'menyetujui', 'menolak', 'Peninjau: Budi Hartono']) await waitText(page, x);
   await budi.browserContext().close(); budi = null;
 });
+await step('search (D6): header search for documents and folders, full-text snippet, list filters', async () => {
+  await page.goto(`${BASE}/dashboard`, { waitUntil: 'load' });
+  await page.type('[data-testid=header-search]', 'keuangan'); await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')]);
+  await page.waitForFunction((n) => document.querySelector('[data-testid=search-documents]')?.innerText.includes(n)
+    && document.querySelector('[data-testid=search-folders]')?.innerText.includes('Keuangan'), { timeout: 15000 }, d3.number);
+  // Content of the version in force (v2), stemmed: "simpan" finds "disimpan"; the match is highlighted.
+  await page.goto(`${BASE}/search?q=${encodeURIComponent('simpan bukti')}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=search-documents] mark')].some((m) => /bukti/i.test(m.textContent)), { timeout: 15000 });
+  await page.screenshot({ path: `${OUT}/search.png`, fullPage: true });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.$$eval('main a', (as) => as.find((a) => a.textContent.includes('Lihat semua dan saring')).click())]);
+  await page.waitForSelector('[data-testid=search-row] [data-testid=search-snippet] mark');
+  // Filters: status and category keep the document; "Ditolak" hides it; a nonsense word shows the empty state.
+  await page.goto(`${BASE}/documents`, { waitUntil: 'load' });
+  await page.select('main select[name=status]', 'effective');
+  await page.select('main select[name=category]', await page.$eval('main select[name=category]', (s) => [...s.options].find((o) => o.textContent.includes('Berita acara')).value));
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main form[role=search] button[type=submit]')]);
+  const rows = await page.$$eval('[data-testid=search-row]', (trs) => trs.map((tr) => tr.innerText));
+  if (rows.length !== 1 || !rows[0].includes(d3.number) || !rows[0].includes('Berlaku')) throw new Error('filtered list: ' + rows.join(' | '));
+  await page.screenshot({ path: `${OUT}/documents-list.png`, fullPage: true });
+  await page.goto(`${BASE}/documents?status=rejected`, { waitUntil: 'load' });
+  if ((await page.$$('[data-testid=search-row]')).length !== 0) throw new Error('rejected filter shows the effective document');
+  await page.goto(`${BASE}/documents?q=zzqx`, { waitUntil: 'load' });
+  await waitText(page, 'Tidak ada dokumen yang cocok');
+});
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });
   await page.screenshot({ path: `${OUT}/dashboard-mobile.png` });

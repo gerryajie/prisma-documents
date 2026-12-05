@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { getDb, type Database } from '@/db/client';
 import {
   categories, departments, documentCounters, documentFollowers, documentGrants, documentTags, documentTexts, documentVersions, documents, tenants, users, type VersionMetadata,
@@ -10,10 +10,10 @@ import { accessRepo, visibleDocumentsSql, type AccessScope } from '@/modules/acc
 import { extractText } from '@/modules/files/extract';
 import { MIME, extensionAllowed, safeFileName, sniff } from '@/modules/files/sniff';
 import { deleteObject, keyBelongsTo, readObject } from '@/modules/files/storage';
-import { DomainError, ForbiddenError, NotFoundError, isUniqueViolation, type TenantContext } from '@/modules/shared/policy';
+import { DomainError, ForbiddenError, NotFoundError, PAGE_SIZE, isUniqueViolation, likePattern, type TenantContext } from '@/modules/shared/policy';
 import { audit } from '@/modules/shared/repository';
 import { metadataChanges, textDiff } from './compare';
-import { documentStatus, type MetadataInput, type NewDocumentInput, type NewVersionInput } from './schema';
+import { documentStatus, type DocumentSearchParams, type MetadataInput, type NewDocumentInput, type NewVersionInput } from './schema';
 
 const MB = 1024 * 1024;
 const OPEN = ['draft', 'in_review'] as const;
@@ -398,6 +398,95 @@ export function documentsRepo(db: Database = getDb()) {
         metadata: metadataChanges(a.metadata, b.metadata),
         text: ta === undefined || tb === undefined ? { kind: 'missing' as const } : (() => { const d = textDiff(ta, tb); return d ? { kind: 'diff' as const, ...d } : { kind: 'too_large' as const }; })(),
       };
+    },
+
+    /**
+     * DMS-FR-014/021: documents the caller may see, filtered, sorted and paged. `q` matches the number, title,
+     * description and tags (substring) and, by full-text in Indonesian and English, the metadata and the text of the
+     * version the caller is shown (the version in force, else the newest), never a draft a reader may not open.
+     * Snippets mark matches with \u0002...\u0003 (control characters never present in extracted text).
+     */
+    async search(ctx: TenantContext, p: DocumentSearchParams, pageSize = PAGE_SIZE) {
+      const scope = await access.scope(ctx);
+      const latest = db.$with('latest').as(db.selectDistinctOn([documentVersions.documentId], { documentId: documentVersions.documentId, id: documentVersions.id, status: documentVersions.status })
+        .from(documentVersions).where(eq(documentVersions.tenantId, ctx.tenantId)).orderBy(documentVersions.documentId, desc(documentVersions.versionNo)));
+      const statusSql = sql<string>`case when ${documents.currentVersionId} is not null then 'effective' when ${latest.status} = 'in_review' then 'in_review' when ${latest.status} = 'rejected' then 'rejected' else 'draft' end`;
+      const where: SQL[] = [eq(documents.tenantId, ctx.tenantId), isNull(documents.deletedAt), visibleDocumentsSql(scope)];
+      const q = p.q?.trim() ?? '';
+      const tsq = sql`(websearch_to_tsquery('indonesian', ${q}) || websearch_to_tsquery('english', ${q}))`;
+      const like = likePattern(q);
+      const metaVector = sql`(to_tsvector('indonesian', ${documents.title} || ' ' || coalesce(${documents.description}, '')) || to_tsvector('english', ${documents.title} || ' ' || coalesce(${documents.description}, '')))`;
+      if (q) {
+        where.push(or(
+          ilike(documents.number, like), ilike(documents.title, like), ilike(documents.description, like),
+          sql`exists (select 1 from ${documentTags} tg where tg.tenant_id = ${documents.tenantId} and tg.document_id = ${documents.id} and tg.tag ilike ${like})`,
+          sql`${metaVector} @@ ${tsq}`, sql`${documentTexts.searchVector} @@ ${tsq}`,
+        )!);
+      }
+      if (p.category) where.push(eq(documents.categoryId, p.category));
+      if (p.folder) {
+        const ids = new Set([p.folder]);
+        if (p.sub !== '0') for (let grew = true; grew;) { grew = false; for (const f of scope.folders.values()) if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
+        where.push(inArray(documents.folderId, [...ids]));
+      }
+      if (p.status) where.push(sql`${statusSql} = ${p.status}`);
+      if (p.confidentiality) where.push(eq(documents.confidentiality, p.confidentiality));
+      if (p.owner) where.push(eq(documents.ownerId, p.owner));
+      const dateCol = p.dateField === 'effective' ? sql`${documents.effectiveDate}` : p.dateField === 'expiry' ? sql`${documents.expiryDate}` : sql`(${documents.updatedAt} at time zone 'Asia/Jakarta')::date`;
+      if (p.from) where.push(gte(dateCol, p.from));
+      if (p.to) where.push(lte(dateCol, p.to));
+
+      const rank = q ? sql<number>`(case when ${documents.number} ilike ${like} then 3 else 0 end) + (case when ${documents.title} ilike ${like} then 2 else 0 end)
+        + coalesce(ts_rank(${metaVector}, ${tsq}), 0) + coalesce(ts_rank(${documentTexts.searchVector}, ${tsq}), 0)` : sql<number>`0`;
+      const sort = p.sort ?? (q ? 'relevance' : 'updated');
+      const order = sort === 'relevance' && q ? [desc(rank), desc(documents.updatedAt)] : sort === 'number' ? [asc(documents.number)] : sort === 'title' ? [asc(sql`lower(${documents.title})`), asc(documents.number)]
+        : sort === 'expiry' ? [sql`${documents.expiryDate} asc nulls last`, asc(documents.number)] : [desc(documents.updatedAt)];
+      const opts = 'StartSel=\u0002, StopSel=\u0003, MaxFragments=2, MaxWords=24, MinWords=8, ShortWord=2, FragmentDelimiter=" … "';
+      const snippet = q ? sql<string | null>`case when ${documentTexts.searchVector} @@ ${tsq} then ts_headline('indonesian', left(${documentTexts.content}, 100000), ${tsq}, ${opts}) end` : sql<null>`null`;
+
+      const rows = await db.with(latest).select({
+        id: documents.id, number: documents.number, title: documents.title, confidentiality: documents.confidentiality, folderId: documents.folderId,
+        expiryDate: documents.expiryDate, effectiveDate: documents.effectiveDate, updatedAt: documents.updatedAt, categoryName: categories.name, ownerName: users.name,
+        status: statusSql, snippet, total: sql<number>`count(*) over()`.mapWith(Number),
+      }).from(documents)
+        .innerJoin(categories, and(eq(categories.tenantId, documents.tenantId), eq(categories.id, documents.categoryId)))
+        .innerJoin(users, and(eq(users.tenantId, documents.tenantId), eq(users.id, documents.ownerId)))
+        .leftJoin(latest, eq(latest.documentId, documents.id))
+        .leftJoin(documentTexts, and(eq(documentTexts.tenantId, documents.tenantId), eq(documentTexts.versionId, sql`coalesce(${documents.currentVersionId}, ${latest.id})`)))
+        .where(and(...where)).orderBy(...order).limit(pageSize).offset((p.page - 1) * pageSize);
+      const folderName = (id: string) => (scope.levels.has(id) ? scope.folders.get(id)?.name ?? null : null);
+      return {
+        total: rows[0]?.total ?? 0,
+        rows: rows.map(({ total: _t, ...r }) => ({ ...r, status: r.status as ReturnType<typeof documentStatus>, folderName: folderName(r.folderId) })),
+      };
+    },
+
+    /** DMS-FR-022 header search: visible folders whose name contains `q`, with their visible path. */
+    async searchFolders(ctx: TenantContext, q: string, limit = 8) {
+      const scope = await access.scope(ctx);
+      const needle = q.trim().toLocaleLowerCase('id');
+      if (needle.length < 2) return { total: 0, rows: [] };
+      const path = (id: string) => {
+        const names: string[] = [];
+        for (let p = scope.folders.get(id)?.parentId ?? null; p && scope.levels.has(p); p = scope.folders.get(p)?.parentId ?? null) names.unshift(scope.folders.get(p)!.name);
+        return names.join(' / ');
+      };
+      const hits = [...scope.levels.keys()].map((id) => scope.folders.get(id)!).filter((f) => f.name.toLocaleLowerCase('id').includes(needle))
+        .sort((a, b) => Number(!a.name.toLocaleLowerCase('id').startsWith(needle)) - Number(!b.name.toLocaleLowerCase('id').startsWith(needle)) || a.name.localeCompare(b.name, 'id'));
+      return { total: hits.length, rows: hits.slice(0, limit).map((f) => ({ id: f.id, name: f.name, path: path(f.id) })) };
+    },
+
+    /** Filter choices for the document list: visible folders (with their path) and the tenant's users as owners. */
+    async searchOptions(ctx: TenantContext) {
+      const scope = await access.scope(ctx);
+      const label = (id: string) => {
+        const names: string[] = [];
+        for (let p: string | null = id; p && scope.levels.has(p); p = scope.folders.get(p)?.parentId ?? null) names.unshift(scope.folders.get(p)!.name);
+        return names.join(' / ');
+      };
+      const folders = [...scope.levels.keys()].map((id) => ({ id, label: label(id) })).sort((a, b) => a.label.localeCompare(b.label, 'id'));
+      const owners = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.tenantId, ctx.tenantId)).orderBy(asc(users.name));
+      return { folders, owners };
     },
 
     /** Folders where the caller may upload (Kontribusi and up), labelled with their visible path. */

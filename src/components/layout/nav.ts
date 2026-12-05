@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, FolderTree, Gauge, History, Network, Tags, Users, type LucideIcon } from 'lucide-react';
+import { Building2, ClipboardCheck, Files, FolderTree, Gauge, History, Network, Tags, Users, type LucideIcon } from 'lucide-react';
 import { msg } from '@/i18n/translate';
 
 export type Role = 'owner' | 'admin' | 'manager' | 'staff';
@@ -13,6 +13,7 @@ export const NAV: NavGroup[] = [
   ] },
   { label: msg('Dokumen'), items: [
     { href: '/folders', label: msg('Folder'), icon: FolderTree },
+    { href: '/documents', label: msg('Semua dokumen'), icon: Files },
     { href: '/reviews', label: msg('Tinjauan saya'), icon: ClipboardCheck, roles: ['owner', 'admin', 'manager'] },
   ] },
   { label: msg('Struktur organisasi'), items: [

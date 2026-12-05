@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { KeyRound, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
+import { KeyRound, LogOut, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/overlay';
@@ -124,6 +124,11 @@ export function AppShell({ user, tenantName, logoutAction, badges = {}, headerEx
         <div className="flex min-w-0 flex-1 flex-col lg:pl-64 print:pl-0">
           <header className="sticky top-0 z-20 flex h-16 print:hidden items-center gap-3 border-b bg-surface/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-surface/70 sm:px-6">
             <button className="flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-muted lg:hidden" onClick={() => setMobileOpen(true)} aria-label={t('Buka menu')}><Menu className="size-5" /></button>
+            <form action="/search" role="search" className="relative max-w-md flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+              <input name="q" type="search" placeholder={t('Cari dokumen atau folder…')} aria-label={t('Pencarian global')} data-testid="header-search"
+                className="h-9 w-full rounded-md border bg-surface-muted/60 pl-9 pr-3 text-sm placeholder:text-muted/80 focus-visible:border-primary focus-visible:bg-surface focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/15" />
+            </form>
             <div className="ml-auto flex items-center gap-1">
               {headerExtra}
               <LocaleSwitcher />

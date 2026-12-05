@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { msg } from '@/i18n/translate';
-import { optionalText } from '@/modules/shared/policy';
+import { listParams, optionalText } from '@/modules/shared/policy';
 import type { Confidentiality } from '@/modules/access/policy';
 
 export const CONFIDENTIALITY: readonly Confidentiality[] = ['internal', 'restricted', 'confidential'];
@@ -88,3 +88,28 @@ export function documentStatus(currentVersionId: string | null, latestStatus: st
   if (currentVersionId) return 'effective';
   return latestStatus === 'in_review' ? 'in_review' : latestStatus === 'rejected' ? 'rejected' : 'draft';
 }
+
+/** DMS-FR-014/021 list and search parameters (URL state; invalid values fall back to "no filter"). */
+export const SEARCH_SORTS = ['relevance', 'updated', 'number', 'title', 'expiry'] as const;
+export const SEARCH_DATE_FIELDS = ['updated', 'effective', 'expiry'] as const;
+const day = z.iso.date().optional().catch(undefined);
+export const documentSearchParams = listParams.extend({
+  category: z.uuid().optional().catch(undefined),
+  folder: z.uuid().optional().catch(undefined),
+  /** "0" = only the folder itself; anything else includes its subfolders. */
+  sub: z.enum(['0', '1']).optional().catch(undefined),
+  status: z.enum(['draft', 'in_review', 'effective', 'rejected']).optional().catch(undefined),
+  confidentiality: z.enum(CONFIDENTIALITY as [Confidentiality, ...Confidentiality[]]).optional().catch(undefined),
+  owner: z.uuid().optional().catch(undefined),
+  dateField: z.enum(SEARCH_DATE_FIELDS).optional().catch(undefined),
+  from: day,
+  to: day,
+  sort: z.enum(SEARCH_SORTS).optional().catch(undefined),
+});
+export type DocumentSearchParams = z.infer<typeof documentSearchParams>;
+export const SORT_LABEL: Record<(typeof SEARCH_SORTS)[number], string> = {
+  relevance: msg('Paling relevan'), updated: msg('Terakhir diperbarui'), number: msg('Nomor'), title: msg('Judul (A–Z)'), expiry: msg('Kedaluwarsa terdekat'),
+};
+export const DATE_FIELD_LABEL: Record<(typeof SEARCH_DATE_FIELDS)[number], string> = {
+  updated: msg('Tanggal diperbarui'), effective: msg('Tanggal berlaku'), expiry: msg('Tanggal kedaluwarsa'),
+};

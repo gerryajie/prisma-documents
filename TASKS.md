@@ -37,8 +37,8 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 - [x] D5.2 "Tinjauan saya" queue with nav badge (DMS-FR-018); notifications and bell (DMS-FR-019); follow a document (DMS-FR-020)
 
 ## D6: Search
-- [ ] D6.1 Full-text search over title, number, tags, metadata and content with filters, under the access policy (DMS-FR-014)
-- [ ] D6.2 Header search for documents and folders (DMS-FR-022, DMS-D-007)
+- [x] D6.1 Full-text search over title, number, tags, metadata and content with filters, under the access policy (DMS-FR-014)
+- [x] D6.2 Header search for documents and folders (DMS-FR-022, DMS-D-007)
 
 ## D7: Lifecycle and dashboard
 - [ ] D7.1 Expiry: "Kedaluwarsa" status, reminders 60/30/7 days (DMS-FR-015)

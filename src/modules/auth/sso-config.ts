@@ -6,6 +6,9 @@
 /** This app's code at PCN (applications.code); the same module in another app only changes this line. */
 export const PCN_APP_CODE = 'document';
 
+/** Role in this app for people who are not the customer's owner at PCN (the lowest role; the owner promotes them here). */
+export const PCN_MEMBER_ROLE = 'staff' as const;
+
 /** Session re-check against PCN (§2.3) and how long PCN may be unreachable before the session ends anyway. */
 export const SSO_STATUS_INTERVAL_MS = 5 * 60 * 1000;
 export const SSO_STATUS_GRACE_MS = 30 * 60 * 1000;

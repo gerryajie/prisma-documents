@@ -4,7 +4,7 @@ import type { Database } from '@/db/client';
 import { auditEvents, sessions, tenants, users } from '@/db/schema';
 import { provisionTenant } from '@/modules/org/repository';
 import { hashPassword, hashToken } from './service';
-import { SSO_STATUS_GRACE_MS, SSO_STATUS_INTERVAL_MS, type SsoErrorReason, type SsoSettings } from './sso-config';
+import { PCN_MEMBER_ROLE, SSO_STATUS_GRACE_MS, SSO_STATUS_INTERVAL_MS, type SsoErrorReason, type SsoSettings } from './sso-config';
 
 /*
  * Akun PCN sign-in, the parts that touch this app's database (PRS-ARC-003 §2.2, §2.3, §4). Kept free of the OIDC
@@ -29,8 +29,8 @@ export function identityFromClaims(claims: Record<string, unknown>): PcnIdentity
 }
 
 /**
- * First sign-in creates the organisation (with its default categories) and the person; later sign-ins find them by
- * their PCN ids. The customer's owner becomes owner here, everyone else starts with the lowest role (staff) and the
+ * First sign-in creates the organisation (with this app's defaults) and the person; later sign-ins find them by
+ * their PCN ids. The customer's owner becomes owner here, everyone else starts with the lowest role (PCN_MEMBER_ROLE) and the
  * owner sets roles in this app. A local account with the same email in the same PCN-linked organisation is linked;
  * the same email in another organisation on this server is refused (one email = one organisation here).
  */
@@ -57,7 +57,7 @@ export async function provisionFromPcn(db: Database, who: PcnIdentity, settings:
         [user] = await tx.update(users).set({ pcnAccountId: who.sub }).where(eq(users.id, sameEmail.id)).returning();
       } else {
         [user] = await tx.insert(users).values({
-          tenantId, email: who.email, name: who.name, passwordHash: unusablePassword, role: who.role === 'owner' ? 'owner' : 'staff', pcnAccountId: who.sub,
+          tenantId, email: who.email, name: who.name, passwordHash: unusablePassword, role: who.role === 'owner' ? 'owner' : PCN_MEMBER_ROLE, pcnAccountId: who.sub,
         }).returning();
         await tx.insert(auditEvents).values({ tenantId, actorId: user!.id, action: 'user.create', entityType: 'user', entityId: user!.id, details: { name: who.name, role: user!.role, via: 'Akun PCN' } });
       }

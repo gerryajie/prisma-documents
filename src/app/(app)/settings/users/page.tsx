@@ -1,6 +1,8 @@
 import { ShieldAlert } from 'lucide-react';
 import { ROLE_LABEL } from '@/components/layout/nav';
 import { Badge, Card, EmptyState, PageHeader } from '@/components/ui/display';
+import { Select } from '@/components/ui/form';
+import { ListToolbar } from '@/components/ui/page-parts';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { requireTenantContext } from '@/modules/auth/context';
 import { getT, pageTitle } from '@/i18n/server';
@@ -8,7 +10,7 @@ import type { Translator } from '@/i18n/translate';
 import { canManageUsers, type Role } from '@/modules/shared/policy';
 import { AddUserButton, UserRowActions } from '@/modules/users/components';
 import { usersRepo } from '@/modules/users/repository';
-import { canManageTarget, grantableRoles } from '@/modules/users/schema';
+import { canManageTarget, grantableRoles, usersListParams } from '@/modules/users/schema';
 
 export const generateMetadata = pageTitle('Pengguna');
 
@@ -19,8 +21,8 @@ function status(t: Translator, u: { isActive: boolean; mustChangePassword: boole
   return u.mustChangePassword ? <Badge tone="warning">{t('Menunggu ganti password')}</Badge> : <Badge tone="success">{t('Aktif')}</Badge>;
 }
 
-/** CRM-FR-003: owner/admin manage the organization's users. */
-export default async function UsersPage() {
+/** DMS-FR-003: owner/admin manage the organization's users, their roles and departments. */
+export default async function UsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireTenantContext();
   const t = await getT();
   const dateTime = new Intl.DateTimeFormat(t.intl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
@@ -32,29 +34,41 @@ export default async function UsersPage() {
       </>
     );
   }
-  const rows = await usersRepo().list(ctx);
+  const params = usersListParams.parse(await searchParams);
+  const [rows, departments, all] = await Promise.all([usersRepo().list(ctx, params), usersRepo().departmentOptions(ctx), params.department ? usersRepo().list(ctx) : null]);
   const roles = grantableRoles(ctx);
-  const active = rows.filter((r) => r.isActive).length;
+  const active = (all ?? rows).filter((r) => r.isActive).length;
 
   return (
     <>
-      <PageHeader title={t('Pengguna')} description={t('{n} pengguna aktif di organisasi Anda.', { n: active })} actions={<AddUserButton roles={roles} />} />
+      <PageHeader title={t('Pengguna')} description={t('{n} pengguna aktif di organisasi Anda.', { n: active })} actions={<AddUserButton roles={roles} departments={departments} />} />
       <Card>
+        {departments.length > 0 && (
+          <ListToolbar basePath="/settings/users" placeholder="" filtered={Boolean(params.department)} hideSearch>
+            <Select name="department" defaultValue={params.department ?? ''} aria-label={t('Departemen')} className="sm:w-56">
+              <option value="">{t('Semua departemen')}</option>
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              <option value="none">{t('Tanpa departemen')}</option>
+            </Select>
+          </ListToolbar>
+        )}
         <Table>
-          <THead><tr><TH>{t('Nama')}</TH><TH>{t('Peran')}</TH><TH className="hidden sm:table-cell">{t('Status')}</TH><TH className="hidden md:table-cell">{t('Login terakhir')}</TH><TH className="w-12"><span className="sr-only">{t('Aksi')}</span></TH></tr></THead>
+          <THead><tr><TH>{t('Nama')}</TH><TH>{t('Peran')}</TH><TH className="hidden lg:table-cell">{t('Departemen')}</TH><TH className="hidden sm:table-cell">{t('Status')}</TH><TH className="hidden md:table-cell">{t('Login terakhir')}</TH><TH className="w-12"><span className="sr-only">{t('Aksi')}</span></TH></tr></THead>
           <TBody>
             {rows.map((u) => (
               <TR key={u.id} className={u.isActive ? undefined : 'opacity-60'}>
                 <TD>
                   <p className="font-medium">{u.name}{u.id === ctx.userId && <span className="ml-1.5 text-xs font-normal text-muted">{t('(Anda)')}</span>}</p>
                   <p className="text-[13px] text-muted">{u.email}</p>
+                  <p className="text-[13px] text-muted lg:hidden">{u.departmentName ?? t('Tanpa departemen')}</p>
                   <div className="mt-1 sm:hidden">{status(t, u)}</div>
                 </TD>
                 <TD><Badge tone={ROLE_TONE[u.role]}>{t(ROLE_LABEL[u.role])}</Badge></TD>
+                <TD className="hidden lg:table-cell" data-testid="user-department">{u.departmentName ?? <span className="text-muted">—</span>}</TD>
                 <TD className="hidden sm:table-cell">{status(t, u)}</TD>
                 <TD className="hidden whitespace-nowrap text-muted md:table-cell">{u.lastLoginAt ? dateTime.format(u.lastLoginAt) : t('Belum pernah')}</TD>
                 <TD className="text-right">
-                  {canManageTarget(ctx, u) && <UserRowActions user={{ id: u.id, name: u.name, role: u.role, isActive: u.isActive }} roles={roles} />}
+                  {canManageTarget(ctx, u) && <UserRowActions user={{ id: u.id, name: u.name, role: u.role, isActive: u.isActive, departmentId: u.departmentId }} roles={roles} departments={departments} />}
                 </TD>
               </TR>
             ))}

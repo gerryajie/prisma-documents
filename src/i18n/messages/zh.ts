@@ -288,6 +288,16 @@ const messages: Messages = {
   "Akses terkendali": "受控访问",
   "Hak akses per folder dan dokumen, dengan log setiap pratinjau dan unduhan.": "按文件夹和文档设置访问权限，每次预览和下载均有记录。",
   "Kelola dokumen dengan": "管理文档",
+  "Tanpa departemen": "无部门",
+  "Semua departemen": "所有部门",
+  "Menentukan folder departemen yang bisa diakses dan siapa peninjau dokumennya.": "决定可访问的部门文件夹以及其文档的审核人。",
+  "Pindah departemen": "调至部门",
+  "Departemen {name}: {department}": "{name} 的部门：{department}",
+  "{name} tanpa departemen": "{name} 已无部门",
+  "Tetapkan departemen terlebih dahulu: manajer harus punya departemen.": "请先设置部门：经理必须属于某个部门。",
+  "Manajer harus punya departemen.": "经理必须属于某个部门。",
+  "Departemen tidak valid.": "部门无效。",
+  "Peran tidak valid.": "角色无效。",
 };
 
 export default messages;

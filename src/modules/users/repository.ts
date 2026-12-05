@@ -1,11 +1,11 @@
 import { randomInt } from 'node:crypto';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, type SQL } from 'drizzle-orm';
 import { getDb, type Database } from '@/db/client';
-import { sessions, users } from '@/db/schema';
+import { departments, sessions, users } from '@/db/schema';
 import { hashPassword } from '@/modules/auth/service';
 import { DomainError, ForbiddenError, NotFoundError, canManageUsers, type TenantContext } from '@/modules/shared/policy';
 import { audit } from '@/modules/shared/repository';
-import { canManageTarget, grantableRoles, type AssignableRole, type UserInput } from './schema';
+import { canManageTarget, grantableRoles, type AssignableRole, type UserInput, type UsersListParams } from './schema';
 import { msg } from '@/i18n/translate';
 
 // No look-alike characters (0/O, 1/l/I) so the password can be read out or typed from a screen.
@@ -36,7 +36,7 @@ const isUniqueViolation = (err: unknown) => {
  */
 export function usersRepo(db: Database = getDb()) {
   async function getTarget(ctx: TenantContext, id: string) {
-    const [row] = await db.select({ id: users.id, role: users.role, isActive: users.isActive, name: users.name })
+    const [row] = await db.select({ id: users.id, role: users.role, isActive: users.isActive, name: users.name, departmentId: users.departmentId })
       .from(users).where(and(eq(users.tenantId, ctx.tenantId), eq(users.id, id))).limit(1);
     if (!row) throw new NotFoundError(msg('pengguna'));
     if (!canManageTarget(ctx, row)) {
@@ -45,11 +45,26 @@ export function usersRepo(db: Database = getDb()) {
     return row;
   }
 
+  /** Name of a department in the caller's tenant (null for "no department"); unknown ids are rejected. */
+  async function departmentName(ctx: TenantContext, id: string | null | undefined): Promise<string | null> {
+    if (!id) return null;
+    const [row] = await db.select({ name: departments.name }).from(departments).where(and(eq(departments.tenantId, ctx.tenantId), eq(departments.id, id))).limit(1);
+    if (!row) throw new NotFoundError(msg('departemen'));
+    return row.name;
+  }
+
   return {
-    async list(ctx: TenantContext) {
+    async list(ctx: TenantContext, params: UsersListParams = {}) {
       assertManager(ctx);
-      return db.select({ id: users.id, name: users.name, email: users.email, role: users.role, isActive: users.isActive, mustChangePassword: users.mustChangePassword, lastLoginAt: users.lastLoginAt, createdAt: users.createdAt })
-        .from(users).where(eq(users.tenantId, ctx.tenantId)).orderBy(desc(users.isActive), asc(users.name));
+      const filters: SQL[] = [eq(users.tenantId, ctx.tenantId)];
+      if (params.department === 'none') filters.push(isNull(users.departmentId));
+      else if (params.department) filters.push(eq(users.departmentId, params.department));
+      return db.select({
+        id: users.id, name: users.name, email: users.email, role: users.role, isActive: users.isActive, mustChangePassword: users.mustChangePassword,
+        lastLoginAt: users.lastLoginAt, createdAt: users.createdAt, departmentId: users.departmentId, departmentName: departments.name,
+      }).from(users)
+        .leftJoin(departments, and(eq(departments.tenantId, users.tenantId), eq(departments.id, users.departmentId)))
+        .where(and(...filters)).orderBy(desc(users.isActive), asc(users.name));
     },
 
     async create(ctx: TenantContext, input: UserInput) {
@@ -57,14 +72,15 @@ export function usersRepo(db: Database = getDb()) {
       assertGrantable(ctx, input.role);
       const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
       if (taken) throw new DomainError(msg('Email sudah dipakai oleh akun lain.'));
+      const department = await departmentName(ctx, input.departmentId);
       const tempPassword = generateTempPassword();
       try {
         const user = await db.transaction(async (tx) => {
           const [row] = await tx.insert(users).values({
-            tenantId: ctx.tenantId, name: input.name, email: input.email, role: input.role,
+            tenantId: ctx.tenantId, name: input.name, email: input.email, role: input.role, departmentId: input.departmentId ?? null,
             passwordHash: await hashPassword(tempPassword), mustChangePassword: true,
           }).returning({ id: users.id, name: users.name, email: users.email, role: users.role });
-          await audit(tx, ctx, 'user.create', 'user', row!.id, { name: row!.name, role: row!.role });
+          await audit(tx, ctx, 'user.create', 'user', row!.id, { name: row!.name, role: row!.role, department });
           return row!;
         });
         return { user, tempPassword };
@@ -79,10 +95,30 @@ export function usersRepo(db: Database = getDb()) {
       const target = await getTarget(ctx, id);
       assertGrantable(ctx, role);
       if (target.role === role) return;
+      if (role === 'manager' && !target.departmentId) throw new DomainError(msg('Tetapkan departemen terlebih dahulu: manajer harus punya departemen.'));
       await db.transaction(async (tx) => {
         await tx.update(users).set({ role }).where(and(eq(users.tenantId, ctx.tenantId), eq(users.id, id)));
         await audit(tx, ctx, 'user.role_change', 'user', id, { name: target.name, from: target.role, to: role });
       });
+    },
+
+    /** Moves a user to another department (or none). A manager always keeps a department (they review its documents). */
+    async changeDepartment(ctx: TenantContext, id: string, departmentId: string | null) {
+      assertManager(ctx);
+      const target = await getTarget(ctx, id);
+      if (target.departmentId === departmentId) return;
+      if (!departmentId && target.role === 'manager') throw new DomainError(msg('Manajer harus punya departemen.'));
+      const [from, to] = [await departmentName(ctx, target.departmentId).catch(() => null), await departmentName(ctx, departmentId)];
+      await db.transaction(async (tx) => {
+        await tx.update(users).set({ departmentId }).where(and(eq(users.tenantId, ctx.tenantId), eq(users.id, id)));
+        await audit(tx, ctx, 'user.department_change', 'user', id, { name: target.name, from, to });
+      });
+    },
+
+    /** Department choices for the users page (all departments of the tenant). */
+    async departmentOptions(ctx: TenantContext) {
+      assertManager(ctx);
+      return db.select({ id: departments.id, name: departments.name }).from(departments).where(eq(departments.tenantId, ctx.tenantId)).orderBy(asc(departments.name));
     },
 
     /** Deactivation revokes all of the user's sessions immediately; their records keep them as owner. */

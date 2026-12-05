@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Role, TenantContext } from '@/modules/shared/policy';
+import { optionalUuid, type Role, type TenantContext } from '@/modules/shared/policy';
 import { msg } from '@/i18n/translate';
 
 /** Roles an owner/admin can hand out. `owner` is never assignable (one owner per organization, set at registration). */
@@ -17,8 +17,17 @@ export const userInput = z.object({
   name: z.string().trim().min(2, msg('Nama minimal 2 karakter.')).max(120),
   email: z.string().trim().toLowerCase().pipe(z.email(msg('Email tidak valid.')).max(200)),
   role: z.enum(ASSIGNABLE_ROLES, msg('Pilih peran.')),
-});
+  departmentId: optionalUuid,
+}).refine((v) => v.role !== 'manager' || v.departmentId, { path: ['departmentId'], message: msg('Manajer harus punya departemen.') });
 export type UserInput = z.infer<typeof userInput>;
+
+export const departmentChangeInput = z.object({ departmentId: optionalUuid });
+
+/** Users list filter: one department, or users without one. */
+export const usersListParams = z.object({
+  department: z.union([z.literal('none'), z.uuid()]).optional().catch(undefined),
+});
+export type UsersListParams = z.infer<typeof usersListParams>;
 
 export const roleInput = z.object({ role: z.enum(ASSIGNABLE_ROLES) });
 

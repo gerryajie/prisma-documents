@@ -288,6 +288,16 @@ const messages: Messages = {
   "Akses terkendali": "Controlled access",
   "Hak akses per folder dan dokumen, dengan log setiap pratinjau dan unduhan.": "Access rights per folder and document, with a log of every preview and download.",
   "Kelola dokumen dengan": "Manage documents",
+  "Tanpa departemen": "No department",
+  "Semua departemen": "All departments",
+  "Menentukan folder departemen yang bisa diakses dan siapa peninjau dokumennya.": "Decides which department folders they can open and who reviews their documents.",
+  "Pindah departemen": "Move to department",
+  "Departemen {name}: {department}": "Department of {name}: {department}",
+  "{name} tanpa departemen": "{name} has no department",
+  "Tetapkan departemen terlebih dahulu: manajer harus punya departemen.": "Set a department first: a manager must have a department.",
+  "Manajer harus punya departemen.": "A manager must have a department.",
+  "Departemen tidak valid.": "Invalid department.",
+  "Peran tidak valid.": "Invalid role.",
 };
 
 export default messages;

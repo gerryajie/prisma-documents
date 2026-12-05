@@ -5,7 +5,7 @@ import { requireTenantContext } from '@/modules/auth/context';
 import { domainFailure, invalid, type FormState } from '@/modules/shared/form-state';
 import { getT } from '@/i18n/server';
 import { usersRepo } from './repository';
-import { roleInput, userInput } from './schema';
+import { departmentChangeInput, roleInput, userInput } from './schema';
 
 /** Result carrying a one-time temporary password. It is only returned to the acting admin's browser, never logged. */
 export type TempPasswordState = FormState & { tempPassword?: string; email?: string };
@@ -24,8 +24,17 @@ export async function createUserAction(_: TempPasswordState, form: FormData): Pr
 export async function changeRoleAction(id: string, role: string): Promise<FormState> {
   const ctx = await requireTenantContext();
   const parsed = roleInput.safeParse({ role });
-  if (!parsed.success) return { error: (await getT())('Peran tidak valid.') };
+  if (!parsed.success) { const t = await getT(); return { error: t('Peran tidak valid.') }; }
   try { await usersRepo().changeRole(ctx, id, parsed.data.role); } catch (err) { return domainFailure(err); }
+  revalidatePath('/settings/users');
+  return { ok: true };
+}
+
+export async function changeDepartmentAction(id: string, departmentId: string): Promise<FormState> {
+  const ctx = await requireTenantContext();
+  const parsed = departmentChangeInput.safeParse({ departmentId });
+  if (!parsed.success) { const t = await getT(); return { error: t('Departemen tidak valid.') }; }
+  try { await usersRepo().changeDepartment(ctx, id, parsed.data.departmentId ?? null); } catch (err) { return domainFailure(err); }
   revalidatePath('/settings/users');
   return { ok: true };
 }

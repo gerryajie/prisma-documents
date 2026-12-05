@@ -27,7 +27,8 @@ function change(t: Translator, action: string, d: Record<string, unknown> | null
   const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ') || null;
   const version = typeof d.version === 'number' ? t('Versi {v}', { v: d.version }) : null;
   switch (action) {
-    case 'user.create': return str(d.role) ? `${t('Peran')} ${t(ROLE_LABEL[d.role as Role] ?? (d.role as string))}` : null;
+    case 'user.create': return join(str(d.role) && `${t('Peran')} ${t(ROLE_LABEL[d.role as Role] ?? (d.role as string))}`, str(d.department));
+    case 'user.department_change': return `${str(d.from) ?? t('Tanpa departemen')} → ${str(d.to) ?? t('Tanpa departemen')}`;
     case 'user.role_change': return `${t(ROLE_LABEL[d.from as Role] ?? String(d.from))} → ${t(ROLE_LABEL[d.to as Role] ?? String(d.to))}`;
     case 'document.upload': case 'document.version_upload': case 'document.view': case 'document.download': case 'document.submit':
     case 'document.approve': case 'document.version_restore': case 'document.draft_delete':

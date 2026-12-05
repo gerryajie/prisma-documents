@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
-import { auditEvents, users } from '@/db/schema';
+import { and, eq } from 'drizzle-orm';
+import { auditEvents, departments, users } from '@/db/schema';
 import { AuthError, authenticate, changePassword, createSession, resolveSession } from '@/modules/auth/service';
 import { ForbiddenError, DomainError, NotFoundError } from '@/modules/shared/policy';
 import { generateTempPassword, usersRepo } from '@/modules/users/repository';
@@ -32,6 +32,8 @@ describe('users rules', () => {
   it('validates input and normalizes email', () => {
     expect(input().email).toBe('andi@contoh.test');
     expect(userInput.safeParse({ name: 'A B', email: 'x@y.test', role: 'owner' }).success).toBe(false);
+    expect(input({ departmentId: '' }).departmentId).toBeNull();
+    expect(userInput.safeParse({ name: 'A B', email: 'x@y.test', role: 'manager', departmentId: '' }).success).toBe(false); // a manager needs a department
   });
 });
 
@@ -62,7 +64,7 @@ describe.skipIf(!hasTestDb)('users management (CRM-FR-002, 003)', () => {
     await expect(repo().create(manager!, input())).rejects.toBeInstanceOf(ForbiddenError);
     await expect(repo().create(staff!, input())).rejects.toBeInstanceOf(ForbiddenError);
     await expect(repo().create(admin!, input({ role: 'admin' }))).rejects.toBeInstanceOf(ForbiddenError);
-    await repo().create(admin!, input({ role: 'manager' }));
+    await repo().create(admin!, input({ role: 'staff' }));
     await expect(repo().create(a.owner, input({ name: 'Lain' }))).rejects.toBeInstanceOf(DomainError); // same email
     await expect(repo().list(staff!)).rejects.toBeInstanceOf(ForbiddenError);
   });
@@ -70,6 +72,8 @@ describe.skipIf(!hasTestDb)('users management (CRM-FR-002, 003)', () => {
   it('changes roles within the rules and is tenant-isolated', async () => {
     const a = await seedTenant('A', ['owner', 'admin', 'manager', 'staff']); const b = await seedTenant('B');
     const [owner, admin, manager, staff] = a.all;
+    const [dept] = await testDb().insert(departments).values({ tenantId: a.tenant.id, name: 'Gudang' }).returning();
+    await testDb().update(users).set({ departmentId: dept!.id }).where(eq(users.id, staff!.userId));
     await repo().changeRole(admin!, staff!.userId, 'manager');
     await expect(repo().changeRole(admin!, manager!.userId, 'admin')).rejects.toBeInstanceOf(ForbiddenError);
     await expect(repo().changeRole(admin!, owner!.userId, 'staff')).rejects.toBeInstanceOf(ForbiddenError);
@@ -99,5 +103,33 @@ describe.skipIf(!hasTestDb)('users management (CRM-FR-002, 003)', () => {
     const [row] = await testDb().select().from(users).where(eq(users.id, user.id));
     expect(row!.mustChangePassword).toBe(true);
     await expect(repo().setActive(a.owner, a.owner.userId, false)).rejects.toBeInstanceOf(ForbiddenError); // not yourself
+  });
+
+  it('departments: set at creation, changed, filtered, audited; managers keep one; other tenants rejected (DMS-FR-003)', async () => {
+    const a = await seedTenant('A', ['owner', 'admin', 'manager', 'staff']); const b = await seedTenant('B');
+    const [owner, admin, manager, staff] = a.all;
+    const [gudang, keu] = await testDb().insert(departments).values([{ tenantId: a.tenant.id, name: 'Gudang' }, { tenantId: a.tenant.id, name: 'Keuangan' }]).returning();
+    const [other] = await testDb().insert(departments).values({ tenantId: b.tenant.id, name: 'Gudang' }).returning();
+
+    const { user } = await repo().create(admin!, input({ role: 'manager', departmentId: gudang!.id }));
+    await expect(repo().create(admin!, input({ email: 'x@contoh.test', departmentId: other!.id }))).rejects.toBeInstanceOf(NotFoundError);
+    await expect(repo().changeDepartment(admin!, user.id, null)).rejects.toBeInstanceOf(DomainError); // manager without department
+    await repo().changeDepartment(admin!, user.id, keu!.id);
+    await expect(repo().changeDepartment(admin!, staff!.userId, other!.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(repo().changeDepartment(b.owner, staff!.userId, other!.id)).rejects.toBeInstanceOf(NotFoundError); // not their user
+    await expect(repo().changeDepartment(manager!, staff!.userId, gudang!.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(repo().changeRole(admin!, staff!.userId, 'manager')).rejects.toBeInstanceOf(DomainError); // no department yet
+    await repo().changeDepartment(admin!, staff!.userId, gudang!.id);
+    await repo().changeRole(admin!, staff!.userId, 'manager');
+
+    const inKeu = await repo().list(owner!, { department: keu!.id });
+    expect(inKeu.map((u) => [u.id, u.departmentName])).toEqual([[user.id, 'Keuangan']]);
+    expect((await repo().list(owner!, { department: 'none' })).map((u) => u.id).sort()).toEqual([owner!.userId, admin!.userId, manager!.userId].sort());
+
+    const logs = await testDb().select().from(auditEvents).where(eq(auditEvents.action, 'user.department_change'));
+    expect(logs.map((l) => l.details)).toContainEqual(expect.objectContaining({ from: 'Gudang', to: 'Keuangan' }));
+    expect(logs.map((l) => l.details)).toContainEqual(expect.objectContaining({ from: null, to: 'Gudang' }));
+    const [created] = await testDb().select().from(auditEvents).where(and(eq(auditEvents.action, 'user.create'), eq(auditEvents.entityId, user.id)));
+    expect(created!.details).toMatchObject({ role: 'manager', department: 'Gudang' });
   });
 });

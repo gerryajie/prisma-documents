@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, KeyRound, MoreHorizontal, ShieldCheck, UserCheck, UserPlus, UserX } from 'lucide-react';
+import { Check, Copy, KeyRound, MoreHorizontal, Network, ShieldCheck, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { useActionState, useState, useTransition } from 'react';
 import { ROLE_LABEL } from '@/components/layout/nav';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogTrigger, DropdownMenu, DropdownMenuContent
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n/client';
 import type { Role } from '@/modules/shared/policy';
-import { changeRoleAction, createUserAction, resetPasswordAction, setActiveAction, type TempPasswordState } from './actions';
+import { changeDepartmentAction, changeRoleAction, createUserAction, resetPasswordAction, setActiveAction, type TempPasswordState } from './actions';
 import { ROLE_DESCRIPTION, type AssignableRole } from './schema';
 
 /** One-time display of a temporary password, with copy-to-clipboard. */
@@ -32,7 +32,9 @@ export function TempPasswordPanel({ password, email, onClose }: { password: stri
   );
 }
 
-function AddUserForm({ roles, onCreated }: { roles: AssignableRole[]; onCreated: (s: TempPasswordState) => void }) {
+export type DepartmentOption = { id: string; name: string };
+
+function AddUserForm({ roles, departments, onCreated }: { roles: AssignableRole[]; departments: DepartmentOption[]; onCreated: (s: TempPasswordState) => void }) {
   const [state, formAction, pending] = useActionState<TempPasswordState, FormData>(async (prev, form) => {
     const next = await createUserAction(prev, form);
     if (next.ok && next.tempPassword) onCreated(next);
@@ -43,19 +45,26 @@ function AddUserForm({ roles, onCreated }: { roles: AssignableRole[]; onCreated:
   const v = state.ok ? undefined : state.values;
   const [role, setRole] = useState<Role>((v?.role as Role) ?? 'staff');
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    // Remount with the echoed values after a failed submit: React resets the form after an action, which would put the
+    // selects back on their first option while the role hint still shows the previous choice.
+    <form action={formAction} className="space-y-4" noValidate key={v ? JSON.stringify(v) : ''}>
       <FormAlert message={state.error} />
       <Field label={t('Nama lengkap')} error={e.name} required>{(p) => <Input {...p} name="name" defaultValue={v?.name} autoFocus />}</Field>
       <Field label={t('Email')} error={e.email} required>{(p) => <Input {...p} name="email" type="email" defaultValue={v?.email} autoComplete="off" />}</Field>
       <Field label={t('Peran')} error={e.role} required hint={t(ROLE_DESCRIPTION[role])}>
-        {(p) => <Select {...p} name="role" value={role} onChange={(ev) => setRole(ev.target.value as Role)}>{roles.map((r) => <option key={r} value={r}>{t(ROLE_LABEL[r])}</option>)}</Select>}
+        {(p) => <Select {...p} name="role" defaultValue={role} onChange={(ev) => setRole(ev.target.value as Role)}>{roles.map((r) => <option key={r} value={r}>{t(ROLE_LABEL[r])}</option>)}</Select>}
+      </Field>
+      <Field label={t('Departemen')} error={e.departmentId} required={role === 'manager'} hint={t('Menentukan folder departemen yang bisa diakses dan siapa peninjau dokumennya.')}>
+        {(p) => <Select {...p} name="departmentId" defaultValue={v?.departmentId ?? ''}>
+          <option value="">{t('Tanpa departemen')}</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </Select>}
       </Field>
       <div className="flex justify-end pt-2"><Button type="submit" loading={pending}><UserPlus /> {t('Tambah pengguna')}</Button></div>
     </form>
   );
 }
 
-export function AddUserButton({ roles }: { roles: AssignableRole[] }) {
+export function AddUserButton({ roles, departments }: { roles: AssignableRole[]; departments: DepartmentOption[] }) {
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<TempPasswordState | null>(null);
   const change = (o: boolean) => { setOpen(o); if (!o) setCreated(null); };
@@ -67,7 +76,7 @@ export function AddUserButton({ roles }: { roles: AssignableRole[] }) {
         description={created ? undefined : t('Pengguna baru menerima password sementara yang wajib diganti saat login pertama.')}>
         {created?.tempPassword
           ? <TempPasswordPanel password={created.tempPassword} email={created.email} onClose={() => change(false)} />
-          : <AddUserForm roles={roles} onCreated={setCreated} />}
+          : <AddUserForm roles={roles} departments={departments} onCreated={setCreated} />}
       </DialogContent>
     </Dialog>
   );
@@ -76,7 +85,9 @@ export function AddUserButton({ roles }: { roles: AssignableRole[] }) {
 type Pending = { kind: 'deactivate' | 'reset' } | { kind: 'password'; password: string } | null;
 
 /** Per-user actions: change role, reset password, deactivate/reactivate. Rendered only for users the actor may manage. */
-export function UserRowActions({ user, roles }: { user: { id: string; name: string; role: Role; isActive: boolean }; roles: AssignableRole[] }) {
+export function UserRowActions({ user, roles, departments }: {
+  user: { id: string; name: string; role: Role; isActive: boolean; departmentId: string | null }; roles: AssignableRole[]; departments: DepartmentOption[];
+}) {
   const { toast } = useToast();
   const [busy, start] = useTransition();
   const [dialog, setDialog] = useState<Pending>(null);
@@ -107,6 +118,21 @@ export function UserRowActions({ user, roles }: { user: { id: string; name: stri
                 <ShieldCheck /> {t(ROLE_LABEL[r])}{r === user.role && <Check className="ml-auto" />}
               </DropdownMenuItem>
             ))}
+            {departments.length > 0 && <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>{t('Pindah departemen')}</DropdownMenuLabel>
+              {departments.map((d) => (
+                <DropdownMenuItem key={d.id} disabled={d.id === user.departmentId}
+                  onSelect={() => start(async () => report(await changeDepartmentAction(user.id, d.id), t('Departemen {name}: {department}', { name: user.name, department: d.name })))}>
+                  <Network /> {d.name}{d.id === user.departmentId && <Check className="ml-auto" />}
+                </DropdownMenuItem>
+              ))}
+              {user.departmentId && user.role !== 'manager' && (
+                <DropdownMenuItem onSelect={() => start(async () => report(await changeDepartmentAction(user.id, ''), t('{name} tanpa departemen', { name: user.name })))}>
+                  <Network /> {t('Tanpa departemen')}
+                </DropdownMenuItem>
+              )}
+            </>}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => setDialog({ kind: 'reset' })}><KeyRound /> {t('Reset password')}</DropdownMenuItem>
             <DropdownMenuItem danger onSelect={() => setDialog({ kind: 'deactivate' })}><UserX /> {t('Nonaktifkan')}</DropdownMenuItem>

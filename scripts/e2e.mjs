@@ -133,6 +133,26 @@ await step('org (D0): department, default + new category, duplicate rejected, se
   await waitText(page, 'Berita acara'); await waitText(page, 'Gudang');
   await page.screenshot({ path: `${OUT}/audit.png`, fullPage: true });
 });
+await step('users (D1): a manager needs a department; department column, filter and audit', async () => {
+  const mgrEmail = `e2e-mgr-${Date.now()}@example.test`;
+  await page.goto(`${BASE}/settings/users`, { waitUntil: 'load' });
+  await openDialog('Tambah pengguna');
+  await page.type('[role=dialog] input[name=name]', 'Budi Hartono'); await page.type('[role=dialog] input[name=email]', mgrEmail);
+  await page.select('[role=dialog] select[name=role]', 'manager'); await submitDialog();
+  await page.waitForFunction(() => document.querySelector('[role=dialog]')?.innerText.includes('Manajer harus punya departemen'), { timeout: 15000 });
+  const gudang = await page.$eval('[role=dialog] select[name=departmentId]', (s) => [...s.options].find((o) => o.textContent === 'Gudang')?.value);
+  await page.select('[role=dialog] select[name=departmentId]', gudang); await submitDialog();
+  await page.waitForSelector('[data-testid=temp-password]', { timeout: 15000 });
+  await page.$$eval('[role=dialog] button', (bs) => bs.find((b) => b.textContent.trim() === 'Selesai').click());
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]') && [...document.querySelectorAll('main tbody tr')].some((tr) => tr.innerText.includes('Budi Hartono') && tr.innerText.includes('Manajer') && tr.querySelector('[data-testid=user-department]')?.textContent === 'Gudang'), { timeout: 15000 });
+  await page.screenshot({ path: `${OUT}/users-departments.png` });
+  await page.select('main select[name=department]', gudang);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main form[role=search] button[type=submit]')]);
+  const names = await page.$$eval('main tbody tr', (trs) => trs.map((tr) => tr.innerText));
+  if (names.length !== 1 || !names[0].includes('Budi Hartono')) throw new Error('filter: ' + names.join(' | '));
+  await page.goto(`${BASE}/settings/audit`, { waitUntil: 'load' });
+  await page.waitForFunction(() => [...document.querySelectorAll('main tbody tr')].some((tr) => tr.innerText.includes('Budi Hartono') && tr.innerText.includes('Gudang')), { timeout: 15000 });
+});
 await step('mobile layout + drawer', async () => {
   await page.setViewport({ width: 390, height: 844 }); await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle0' });
   await page.screenshot({ path: `${OUT}/dashboard-mobile.png` });

@@ -23,7 +23,7 @@ export function orgRepo(db: Database = getDb()) {
     // ---- departments -------------------------------------------------------------------------------------------
     async departments(ctx: TenantContext) {
       return db.select({
-        id: departments.id, name: departments.name,
+        id: departments.id, name: departments.name, fromHr: sql<boolean>`${departments.sourceKey} is not null`,
         userCount: sql<number>`(select count(*)::int from ${users} u where u.tenant_id = "departments"."tenant_id" and u.department_id = "departments"."id" and u.is_active)`.mapWith(Number),
         folderCount: sql<number>`(select count(*)::int from ${folders} f where f.tenant_id = "departments"."tenant_id" and f.department_id = "departments"."id")`.mapWith(Number),
       }).from(departments).where(eq(departments.tenantId, ctx.tenantId)).orderBy(asc(departments.name));
@@ -42,6 +42,10 @@ export function orgRepo(db: Database = getDb()) {
     async updateDepartment(ctx: TenantContext, id: string, input: DepartmentInput) {
       assertAdmin(ctx);
       await db.transaction(async (tx) => {
+        const [current] = await tx.select({ sourceKey: departments.sourceKey }).from(departments).where(and(eq(departments.tenantId, ctx.tenantId), eq(departments.id, id))).limit(1);
+        if (!current) throw new NotFoundError(msg('departemen'));
+        // PRS-ARC-002 A4: names of departments mirrored from Prisma HR are changed there.
+        if (current.sourceKey) throw new DomainError(msg('Departemen ini berasal dari Prisma HR. Ubah namanya di Prisma HR.'));
         const [row] = await tx.update(departments).set({ name: input.name }).where(and(eq(departments.tenantId, ctx.tenantId), eq(departments.id, id))).returning();
         if (!row) throw new NotFoundError(msg('departemen'));
         await audit(tx, ctx, 'department.update', 'org', id, { name: row.name });

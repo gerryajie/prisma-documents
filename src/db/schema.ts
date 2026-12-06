@@ -53,11 +53,14 @@ export const departments = pgTable('departments', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
+  /** PRS-ARC-002 A4: `hr-department:<id>` when the department mirrors one in Prisma HR (renamed there, not here); null = local. */
+  sourceKey: text('source_key'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [
   unique('departments_tenant_id_unique').on(t.tenantId, t.id),
   uniqueIndex('departments_tenant_name_unique').on(t.tenantId, sql`lower(${t.name})`),
+  uniqueIndex('departments_tenant_source_unique').on(t.tenantId, t.sourceKey),
 ]);
 
 export const users = pgTable('users', {
@@ -360,3 +363,24 @@ export const auditEvents = pgTable('audit_events', {
   details: jsonb('details').$type<Record<string, unknown>>(),
   createdAt: createdAt(),
 }, (t) => [index('idx_audit_tenant_time').on(t.tenantId, t.createdAt), index('idx_audit_entity').on(t.tenantId, t.entityType, t.entityId)]);
+
+/**
+ * PRS-ARC-002 A4/C4: per-tenant tokens other Prisma apps use to search documents (on behalf of a signed-in user) and to
+ * send departments. Hash only; the raw token is shown once.
+ */
+export const integrationTokens = pgTable('integration_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  /** First characters of the raw token, to recognise it in the list. */
+  tokenPrefix: text('token_prefix').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, (t) => [
+  uniqueIndex('integration_tokens_hash_unique').on(t.tokenHash),
+  foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [users.tenantId, users.id], name: 'integration_tokens_created_by_fk' }),
+  index('idx_integration_tokens_tenant').on(t.tenantId),
+]);

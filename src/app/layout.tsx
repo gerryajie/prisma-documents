@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { NavigationProgress } from '@/components/layout/navigation-progress';
 import { I18nProvider } from '@/i18n/client';
 import { HTML_LANG } from '@/i18n/config';
 import { getLocale, getT, MESSAGES } from '@/i18n/server';
@@ -26,7 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Apply the saved / system theme before first paint to avoid a flash (dark mode, UI standard §2). */}
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}" }} />
       </head>
-      <body className="min-h-dvh"><I18nProvider locale={locale} messages={MESSAGES[locale]}>{children}</I18nProvider></body>
+      <body className="min-h-dvh"><NavigationProgress /><I18nProvider locale={locale} messages={MESSAGES[locale]}>{children}</I18nProvider></body>
     </html>
   );
 }

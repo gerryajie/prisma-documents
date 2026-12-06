@@ -4,14 +4,14 @@ import { getT, pageTitle } from '@/i18n/server';
 import { getSession } from '@/modules/auth/context';
 import { RegisterForm } from '@/modules/auth/forms';
 import { registrationState } from '@/modules/auth/registration';
-import { authMode, pcnLinks } from '@/modules/auth/sso-config';
+import { pcnLinks, ssoEnabled } from '@/modules/auth/sso-config';
 
 export const generateMetadata = pageTitle('Daftar');
 
 export default async function RegisterPage() {
   if (await getSession()) redirect('/dashboard');
   // Akun PCN: organisations register at PCN (approved by PCN), not here.
-  if (authMode() === 'sso') redirect(pcnLinks()?.register ?? '/login?sso=not_configured');
+  if (ssoEnabled()) redirect(pcnLinks()?.register ?? '/login?sso=not_configured');
   const [t, registration] = await Promise.all([getT(), registrationState()]);
   if (!registration.open) return (
     <>

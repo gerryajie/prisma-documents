@@ -766,6 +766,7 @@ const messages: Messages = {
   "token integrasi": "集成令牌",
   "Token ini sudah dicabut.": "此令牌已被撤销。",
   "Departemen ini berasal dari Prisma HR. Ubah namanya di Prisma HR.": "此部门来自 Prisma HR。请在 Prisma HR 中重命名。",
+  "atau": "或",
 };
 
 export default messages;

@@ -3,7 +3,7 @@ import { after, NextResponse } from 'next/server';
 import { onTenantCreated } from '@/lib/ai-gateway-hooks';
 import { SESSION_COOKIE } from '@/modules/auth/context';
 import { appOrigin, completeSignIn, SSO_FLOW_COOKIE, startPcnSession } from '@/modules/auth/sso';
-import { authMode } from '@/modules/auth/sso-config';
+import { ssoEnabled } from '@/modules/auth/sso-config';
 import { SsoError } from '@/modules/auth/sso-service';
 
 /**
@@ -12,7 +12,7 @@ import { SsoError } from '@/modules/auth/sso-service';
  */
 export async function GET(request: Request) {
   const origin = await appOrigin();
-  if (authMode() !== 'sso') return NextResponse.redirect(`${origin}/login?sso=local_only`, 303);
+  if (!ssoEnabled()) return NextResponse.redirect(`${origin}/login?sso=local_only`, 303);
   const jar = await cookies();
   const flow = jar.get(SSO_FLOW_COOKIE)?.value;
   jar.set(SSO_FLOW_COOKIE, '', { path: '/auth', maxAge: 0 });

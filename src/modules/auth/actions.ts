@@ -9,9 +9,9 @@ import { getT } from '@/i18n/server';
 import { msg } from '@/i18n/translate';
 import { onTenantCreated } from '@/lib/ai-gateway-hooks';
 import { issuesToFieldErrors } from '@/modules/shared/form-state';
-import { SESSION_COOKIE, requireSession } from './context';
+import { SESSION_COOKIE, getSession, requireSession } from './context';
 import { appOrigin, pcnLogoutUrl } from './sso';
-import { authMode } from './sso-config';
+import { authMode, pcnManagedAccount, ssoEnabled } from './sso-config';
 import { AuthError, authenticate, changePassword, createSession, deleteSession, registerOrganization } from './service';
 
 export interface FormState { error?: string; fieldErrors?: Record<string, string>; values?: Record<string, string> }
@@ -49,7 +49,7 @@ async function startSession(userId: string, tenantId: string) {
 
 export async function registerAction(_: FormState, form: FormData): Promise<FormState> {
   const values = keep(form, ['organization', 'name', 'email']);
-  if (authMode() === 'sso') return { error: await tr(SSO_ONLY), values };
+  if (ssoEnabled()) return { error: await tr(SSO_ONLY), values };
   const parsed = registerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return fieldErrors(parsed.error, values);
   try {
@@ -85,16 +85,17 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
 export async function logoutAction(): Promise<void> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
+  const session = token ? await getSession() : null;
   if (token) await deleteSession(getDb(), token);
   jar.delete(SESSION_COOKIE);
   // SSO: also end the Akun PCN session, so the next sign-in asks for the password again.
-  const pcn = authMode() === 'sso' ? pcnLogoutUrl(await appOrigin()) : null;
+  const pcn = authMode() === 'sso' || (session && pcnManagedAccount(session)) ? pcnLogoutUrl(await appOrigin()) : null;
   redirect(pcn ?? '/login');
 }
 
 export async function changePasswordAction(_: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
-  if (authMode() === 'sso') return { error: await tr(SSO_ONLY) };
+  if (pcnManagedAccount(session)) return { error: await tr(SSO_ONLY) };
   const parsed = changeSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return fieldErrors(parsed.error);
   try {

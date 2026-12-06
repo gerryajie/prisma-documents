@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { auditEvents, categories, sessions, tenants, users } from '@/db/schema';
 import { createSession, hashToken, registerOrganization } from '@/modules/auth/service';
-import { SSO_STATUS_GRACE_MS, SSO_STATUS_INTERVAL_MS, authMode, isSsoError, pcnLinks, ssoSettings } from '@/modules/auth/sso-config';
+import { SSO_STATUS_GRACE_MS, SSO_STATUS_INTERVAL_MS, authMode, isSsoError, pcnLinks, pcnManagedAccount, ssoEnabled, ssoSettings } from '@/modules/auth/sso-config';
 import { SsoError, identityFromClaims, provisionFromPcn, ssoSessionStillValid, type PcnIdentity } from '@/modules/auth/sso-service';
 import { closeTestDb, hasTestDb, resetDb, testDb } from './support/db';
 
@@ -17,6 +17,13 @@ describe('SSO settings (PRS-ARC-003 §4)', () => {
     expect(authMode({})).toBe('local');
     expect(authMode({ AUTH_MODE: ' SSO ' })).toBe('sso');
     expect(authMode({ AUTH_MODE: 'other' })).toBe('local');
+    expect(authMode({ AUTH_MODE: 'Hybrid' })).toBe('hybrid');
+    expect([ssoEnabled({}), ssoEnabled({ AUTH_MODE: 'sso' }), ssoEnabled({ AUTH_MODE: 'hybrid' })]).toEqual([false, true, true]);
+    // hybrid: only PCN-linked accounts are managed at PCN; password accounts keep their password and sign-out here.
+    expect(pcnManagedAccount({ pcnAccountId: null }, { AUTH_MODE: 'hybrid' })).toBe(false);
+    expect(pcnManagedAccount({ pcnAccountId: 'acc_1' }, { AUTH_MODE: 'hybrid' })).toBe(true);
+    expect(pcnManagedAccount({ pcnAccountId: null }, { AUTH_MODE: 'sso' })).toBe(true);
+    expect(pcnManagedAccount({ pcnAccountId: 'acc_1' }, {})).toBe(false);
   });
 
   it('needs issuer, client id and secret; trims the issuer', () => {

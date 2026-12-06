@@ -766,6 +766,7 @@ const messages: Messages = {
   "token integrasi": "integration token",
   "Token ini sudah dicabut.": "This token has already been revoked.",
   "Departemen ini berasal dari Prisma HR. Ubah namanya di Prisma HR.": "This department comes from Prisma HR. Rename it in Prisma HR.",
+  "atau": "or",
 };
 
 export default messages;

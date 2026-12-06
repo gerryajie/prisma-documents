@@ -15,8 +15,25 @@ export const SSO_STATUS_GRACE_MS = 30 * 60 * 1000;
 
 type Env = Record<string, string | undefined>;
 
-export type AuthMode = 'local' | 'sso';
-export const authMode = (env: Env = process.env): AuthMode => (env.AUTH_MODE?.trim().toLowerCase() === 'sso' ? 'sso' : 'local');
+/**
+ * local: this app's password sign-in only. sso: Akun PCN only. hybrid: both, for servers that already have password
+ * accounts (demo servers): those keep signing in with their password, Akun PCN is offered next to it, and new
+ * organisations register at PCN (approved by PCN) instead of on this server.
+ */
+export type AuthMode = 'local' | 'sso' | 'hybrid';
+export const authMode = (env: Env = process.env): AuthMode => {
+  const value = env.AUTH_MODE?.trim().toLowerCase();
+  return value === 'sso' || value === 'hybrid' ? value : 'local';
+};
+
+/** "Masuk dengan Akun PCN" is offered (sso and hybrid). */
+export const ssoEnabled = (env: Env = process.env): boolean => authMode(env) !== 'local';
+
+/** The signed-in account is managed at Akun PCN (password, sign-out): always on sso, on hybrid only PCN-linked accounts. */
+export const pcnManagedAccount = (session: { pcnAccountId: string | null }, env: Env = process.env): boolean => {
+  const mode = authMode(env);
+  return mode === 'sso' || (mode === 'hybrid' && Boolean(session.pcnAccountId));
+};
 
 export interface SsoSettings { issuer: string; clientId: string; clientSecret: string; allowedTenant: string | null; pcnOrigin: string }
 

@@ -82,3 +82,89 @@ export const AI_FAILURE_MESSAGE: Record<AiFailure, string> = {
   unavailable: msg('Layanan AI sedang tidak tersedia. Coba lagi nanti.'),
   error: msg('AI tidak dapat memproses permintaan ini. Coba lagi.'),
 };
+
+/** A failure after the answer started streaming (Gateway `error` event, cut-off stream or timeout). */
+export class AiStreamError extends Error {
+  constructor(readonly reason: AiFailure) {
+    super(reason);
+    this.name = 'AiStreamError';
+  }
+}
+
+/** Gateway stream `error` event codes, mapped like the HTTP failures. */
+export function classifyStreamError(code: string): AiFailure {
+  if (/rate_limit/i.test(code)) return 'rate_limited';
+  if (/timeout/i.test(code)) return 'timeout';
+  return 'unavailable';
+}
+
+const fetchFailure = (err: unknown): AiFailure => {
+  const name = (err as { name?: string })?.name;
+  return name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'unavailable';
+};
+
+/** Text deltas of a Gateway SSE answer (`delta`, then `done`; `error` or a cut-off stream throw AiStreamError). */
+async function* sseDeltas(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let received = false;
+  try {
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try { chunk = await reader.read(); } catch (err) { throw new AiStreamError(fetchFailure(err)); }
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let sep: number;
+      while ((sep = buffer.indexOf('\n\n')) !== -1) {
+        const block = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        const event = /^event: ?(.+)$/m.exec(block)?.[1]?.trim();
+        const raw = /^data: ?(.*)$/m.exec(block)?.[1];
+        if (!event || raw === undefined) continue;
+        let data: { text?: unknown; code?: unknown };
+        try { data = JSON.parse(raw) as typeof data; } catch { throw new AiStreamError('error'); }
+        if (event === 'delta' && typeof data.text === 'string' && data.text) {
+          received = true;
+          yield data.text;
+        } else if (event === 'error') {
+          throw new AiStreamError(classifyStreamError(String(data.code ?? '')));
+        } else if (event === 'done') {
+          if (!received) throw new AiStreamError('error');
+          return;
+        }
+      }
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+  throw new AiStreamError('unavailable');
+}
+
+/**
+ * Streaming completion (Gateway SSE `/ai/chat/stream`) in the caller's tenant scope. Failures before the answer starts
+ * are returned like `chat`; the answer then arrives as text deltas, and a failure mid-answer throws AiStreamError.
+ */
+export async function chatStream(
+  config: AiConfig, input: { tenantId: string; userId: string; message: string }, fetchImpl: Fetch = fetch,
+  opts: { timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<AiResult<AsyncIterable<string>>> {
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? AI_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetchImpl(`${config.url}/api/v1/ai/chat/stream`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${config.apiKey}`, 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify({ appId: config.appId, tenantId: input.tenantId, externalUserId: input.userId, message: input.message.slice(0, 32_000) }),
+      signal: opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout,
+      cache: 'no-store',
+    });
+  } catch (err) {
+    return { ok: false, reason: fetchFailure(err) };
+  }
+  if (!res.ok || !res.body) {
+    const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    return { ok: false, reason: classify(res.status, json?.error?.message ?? ''), status: res.status };
+  }
+  return { ok: true, value: sseDeltas(res.body) };
+}

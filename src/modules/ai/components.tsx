@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/display';
 import { useT } from '@/i18n/client';
 import { cn } from '@/lib/utils';
-import { askDocumentAction, suggestMetadataAction, summarizeChangesAction, summarizeDocumentAction, type AiActionResult, type AskAction } from './actions';
+import { suggestMetadataAction, summarizeChangesAction, summarizeDocumentAction, type AiActionResult } from './actions';
 import { HISTORY_MAX_TURNS, QUESTION_MAX, type ChatTurn } from './prompts';
 import type { MetadataSuggestion } from './service';
+import { askStream } from './stream-client';
 
 type Source = { n: number; text: string };
 const ICON = 'grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-ember-50 to-ember-100 text-ember-600 ring-1 ring-inset ring-ember-100 dark:from-ember-500/20 dark:to-ember-400/10 dark:text-ember-300 dark:ring-white/10';
@@ -60,21 +61,26 @@ function CopyButton({ text }: { text: string }) {
 type Message = { id: number; role: 'user'; content: string } | { id: number; role: 'assistant'; content: string; sources: Source[] } | { id: number; role: 'error'; content: string; question: string };
 
 /**
- * Question-and-answer chat (pattern CRM-D-019). The conversation lives only in this browser tab (not stored); the last
- * HISTORY_MAX_TURNS turns go along as context. Answers are plain text, never HTML.
+ * Question-and-answer chat (pattern CRM-D-019): over the catalog, or about one document version when `target` is set.
+ * The answer is shown while it is generated (`/api/ai/ask`). The conversation lives only in this browser tab (not stored);
+ * the last HISTORY_MAX_TURNS turns go along as context. Answers are plain text, never HTML.
  */
-export function AiChat({ ask, enabled, title, intro, suggestions, placeholder, compact = false }: {
-  ask: AskAction; enabled: boolean; title: string; intro: string; suggestions: string[]; placeholder: string; compact?: boolean;
+export function AiChat({ target, enabled, title, intro, suggestions, placeholder, compact = false }: {
+  target?: { documentId: string; versionId: string | null }; enabled: boolean; title: string; intro: string; suggestions: string[]; placeholder: string; compact?: boolean;
 }) {
   const t = useT();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
-  const [pending, start] = useTransition();
+  const [pending, setPending] = useState(false);
+  /** The answer so far while it streams in (null until the first words arrive). */
+  const [streamed, setStreamed] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const slow = useSlow(pending);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages, pending]);
+  useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages, pending, streamed]);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const send = (raw: string) => {
     const question = raw.trim();
@@ -84,12 +90,20 @@ export function AiChat({ ask, enabled, title, intro, suggestions, placeholder, c
       .slice(-HISTORY_MAX_TURNS).map((m) => ({ role: m.role, content: m.content }));
     setMessages([...base, { id: nextId.current++, role: 'user', content: question }]);
     setDraft('');
-    start(async () => {
-      const res: AiActionResult = await ask(question, history);
-      setMessages((m) => [...m, res.ok ? { id: nextId.current++, role: 'assistant', content: res.content, sources: res.sources }
-        : { id: nextId.current++, role: 'error', content: res.error, question }]);
-      inputRef.current?.focus();
-    });
+    setPending(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    void (async () => {
+      try {
+        const res = await askStream({ question, history, ...target }, setStreamed, controller.signal, t('Layanan AI sedang tidak tersedia. Coba lagi nanti.'));
+        setMessages((m) => [...m, res.ok ? { id: nextId.current++, role: 'assistant', content: res.content, sources: res.sources }
+          : { id: nextId.current++, role: 'error', content: res.error, question }]);
+        inputRef.current?.focus();
+      } catch { /* aborted: the page was left */ } finally {
+        setStreamed(null);
+        setPending(false);
+      }
+    })();
   };
 
   return (
@@ -131,7 +145,12 @@ export function AiChat({ ask, enabled, title, intro, suggestions, placeholder, c
             )}
           </div>
         ))}
-        {pending && <div className="flex gap-3"><span className={cn(ICON, 'mt-0.5 size-7')}><Sparkles className="size-3.5 animate-pulse" aria-hidden="true" /></span><Thinking slow={slow} /></div>}
+        {pending && streamed ? (
+          <div className="flex gap-3" aria-hidden="true">
+            <span className={cn(ICON, 'mt-0.5 size-7')}><Sparkles className="size-3.5 animate-pulse" /></span>
+            <p className="min-w-0 max-w-[90%] whitespace-pre-wrap text-sm leading-relaxed">{streamed.trimStart()}<span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-current align-middle opacity-50" /></p>
+          </div>
+        ) : pending && <div className="flex gap-3"><span className={cn(ICON, 'mt-0.5 size-7')}><Sparkles className="size-3.5 animate-pulse" aria-hidden="true" /></span><Thinking slow={slow} /></div>}
       </div>
       <form className="border-t p-3" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
         <div className="flex items-end gap-2 rounded-lg border bg-surface px-3 py-2 focus-within:ring-2 focus-within:ring-ring">
@@ -205,7 +224,7 @@ export function DocumentAiPanel({ documentId, versionId, versionNo, enabled, blo
       ) : <>
         {(summary.pending || summary.result) && <div className="border-t px-5 py-4"><AiOutput ai={summary} label={t('Ringkasan versi {v}', { v: versionNo })} /></div>}
         <div className="border-t">
-          <AiChat compact enabled title={t('Tanya isi dokumen')} ask={askDocumentAction.bind(null, documentId, versionId)}
+          <AiChat compact enabled title={t('Tanya isi dokumen')} target={{ documentId, versionId }}
             intro={t('Jawaban hanya dari isi versi {v} dan menunjukkan bagian sumbernya.', { v: versionNo })}
             suggestions={[t('Apa kewajiban utama di dokumen ini?'), t('Tanggal atau tenggat apa saja yang disebut?')]}
             placeholder={t('Tanya tentang isi dokumen ini…')} />

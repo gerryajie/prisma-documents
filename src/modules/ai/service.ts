@@ -3,7 +3,7 @@ import { ROLE_LABEL } from '@/components/layout/nav';
 import type { Database } from '@/db/client';
 import type { Locale } from '@/i18n/config';
 import { msg } from '@/i18n/translate';
-import { aiConfig, chat, registerTenant, type AiConfig, type AiResult } from '@/lib/ai-gateway';
+import { aiConfig, chat, chatStream, registerTenant, type AiConfig, type AiResult } from '@/lib/ai-gateway';
 import { todayWib } from '@/lib/dates';
 import { documentsRepo } from '@/modules/documents/repository';
 import { CONFIDENTIALITY_LABEL, METADATA_LABEL, STATUS_LABEL, VERSION_STATUS_LABEL, documentSearchParams } from '@/modules/documents/schema';
@@ -15,9 +15,11 @@ import {
 } from './prompts';
 import { aiRepo, aiSourcesRepo } from './repository';
 
-export interface AiDeps { config?: AiConfig | null; fetchImpl?: typeof fetch; db?: Database; today?: string; locale?: Locale }
+export interface AiDeps { config?: AiConfig | null; fetchImpl?: typeof fetch; db?: Database; today?: string; locale?: Locale; signal?: AbortSignal }
 export interface AiAnswer { content: string; sources: { n: number; text: string }[] }
 export interface Viewer { name: string }
+/** A streamed answer: text deltas, then the cited passages of the full text. */
+export interface AiStreamAnswer { deltas: AsyncIterable<string>; sources: (content: string) => AiAnswer['sources'] }
 const CATALOG_MAX = 160;
 const roleName = (ctx: TenantContext) => ROLE_LABEL[ctx.role].split('|').pop()!;
 const noText = () => new DomainError(msg('Teks dokumen ini tidak dapat dibaca (misalnya hasil pindaian atau gambar), jadi AI tidak dapat membacanya.'));
@@ -46,6 +48,22 @@ async function send(ctx: TenantContext, prompt: string, deps: AiDeps): Promise<A
     if (again.ok) res = await chat(config, { tenantId: ctx.tenantId, userId: ctx.userId, message: prompt }, fetchImpl);
   }
   return res.ok ? { ok: true, value: res.value.content } : res;
+}
+
+/** Streaming variant of `send` (same registration and retry rules): the answer arrives as text deltas. */
+async function sendStream(ctx: TenantContext, prompt: string, deps: AiDeps): Promise<AiResult<AsyncIterable<string>>> {
+  const config = deps.config === undefined ? aiConfig() : deps.config;
+  if (!config) return { ok: false, reason: 'not_configured' };
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const reg = await ensureRegistered(ctx, config, deps.db, fetchImpl);
+  if (!reg.ok) return reg;
+  const input = { tenantId: ctx.tenantId, userId: ctx.userId, message: prompt };
+  let res = await chatStream(config, input, fetchImpl, { signal: deps.signal });
+  if (!res.ok && res.reason === 'tenant_unavailable') {
+    const again = await ensureRegistered(ctx, config, deps.db, fetchImpl, true);
+    if (again.ok) res = await chatStream(config, input, fetchImpl, { signal: deps.signal });
+  }
+  return res;
 }
 
 /** Refuses early when AI is off, before any document text is read or any audit row is written. */
@@ -77,10 +95,24 @@ export async function summarizeDocument(ctx: TenantContext, documentId: string, 
 /** DMS-AI-002: one question about one version (the most relevant sections are sent), answered with sources. */
 export async function askDocument(ctx: TenantContext, documentId: string, versionId: string | null, question: string, history: ChatTurn[], deps: AiDeps = {}): Promise<AiResult<AiAnswer>> {
   if (!enabled(deps)) return { ok: false, reason: 'not_configured' };
+  const { prompt, picked } = await documentQuestion(ctx, documentId, versionId, question, history, deps);
+  const res = await send(ctx, prompt, deps);
+  return res.ok ? { ok: true, value: { content: res.value, sources: citedSections(res.value, picked) } } : res;
+}
+
+/** DMS-AI-002 with the answer streamed (same rules as askDocument); the sources follow from the full answer. */
+export async function askDocumentStream(ctx: TenantContext, documentId: string, versionId: string | null, question: string, history: ChatTurn[], deps: AiDeps = {}): Promise<AiResult<AiStreamAnswer>> {
+  if (!enabled(deps)) return { ok: false, reason: 'not_configured' };
+  const { prompt, picked } = await documentQuestion(ctx, documentId, versionId, question, history, deps);
+  const res = await sendStream(ctx, prompt, deps);
+  return res.ok ? { ok: true, value: { deltas: res.value, sources: (content) => citedSections(content, picked) } } : res;
+}
+
+/** The prompt for a question about one version, and the sections it quotes (the question is audited). */
+async function documentQuestion(ctx: TenantContext, documentId: string, versionId: string | null, question: string, history: ChatTurn[], deps: AiDeps) {
   const { src, picked, data } = await documentPrompt(ctx, documentId, versionId, question, deps);
   await aiSourcesRepo(deps.db).record(ctx, 'document.ai_question', src.doc, { version: src.version.versionNo });
-  const res = await send(ctx, buildDocumentQuestionPrompt(data, question, history, deps.locale), deps);
-  return res.ok ? { ok: true, value: { content: res.value, sources: citedSections(res.value, picked) } } : res;
+  return { prompt: buildDocumentQuestionPrompt(data, question, history, deps.locale), picked };
 }
 
 /** DMS-AI-004: plain-language change summary from the app's own comparison of two visible versions. */
@@ -130,6 +162,19 @@ export async function suggestMetadata(ctx: TenantContext, input: { key: string; 
 /** DMS-AI-005 "Tanya AI": questions over the metadata of documents the caller may open (Rahasia left out). */
 export async function askCatalog(ctx: TenantContext, viewer: Viewer, question: string, history: ChatTurn[], deps: AiDeps = {}): Promise<AiResult<AiAnswer>> {
   if (!enabled(deps)) return { ok: false, reason: 'not_configured' };
+  const res = await send(ctx, await catalogQuestion(ctx, viewer, question, history, deps), deps);
+  return res.ok ? { ok: true, value: { content: res.value, sources: [] } } : res;
+}
+
+/** DMS-AI-005 with the answer streamed (same data and rules as askCatalog). */
+export async function askCatalogStream(ctx: TenantContext, viewer: Viewer, question: string, history: ChatTurn[], deps: AiDeps = {}): Promise<AiResult<AiStreamAnswer>> {
+  if (!enabled(deps)) return { ok: false, reason: 'not_configured' };
+  const res = await sendStream(ctx, await catalogQuestion(ctx, viewer, question, history, deps), deps);
+  return res.ok ? { ok: true, value: { deltas: res.value, sources: () => [] } } : res;
+}
+
+/** The catalog prompt: metadata of the documents the caller may open, Rahasia left out. */
+async function catalogQuestion(ctx: TenantContext, viewer: Viewer, question: string, history: ChatTurn[], deps: AiDeps): Promise<string> {
   const today = deps.today ?? todayWib();
   const found = await documentsRepo(deps.db).search(ctx, documentSearchParams.parse({ sort: 'updated' }), CATALOG_MAX);
   const rows = found.rows.filter((r) => r.confidentiality !== 'confidential').map((r) => ({
@@ -137,6 +182,5 @@ export async function askCatalog(ctx: TenantContext, viewer: Viewer, question: s
     effectiveDate: r.effectiveDate, expiryDate: r.expiryDate, updated: todayWib(r.updatedAt), confidentiality: CONFIDENTIALITY_LABEL[r.confidentiality],
   }));
   const data = catalogData({ name: viewer.name, role: roleName(ctx) }, today, rows, Math.max(0, found.total - found.rows.length));
-  const res = await send(ctx, buildCatalogQuestionPrompt(data, question, history, deps.locale), deps);
-  return res.ok ? { ok: true, value: { content: res.value, sources: [] } } : res;
+  return buildCatalogQuestionPrompt(data, question, history, deps.locale);
 }

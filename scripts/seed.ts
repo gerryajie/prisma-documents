@@ -7,6 +7,8 @@
  *   tsx --conditions=react-server scripts/seed.ts --build   -> Vercel build step: does nothing unless SEED_DEMO_ON_BUILD equals the commit
  *                                    SHA being built (one-shot; harmless to leave set) or '1' (remove afterwards)
  *   DEMO_OWNER_EMAIL / DEMO_OWNER_NAME (optional) -> real login for the demo owner, never committed
+ *   SEED_DATASET=pcn -> EMPTIES EVERY TABLE first, then seeds the shared PCN demo world (scripts/pcn/shared.ts),
+ *                       "PT Prisma Centra Nusantara", consistent with the other five Prisma apps
  * The demo password is read from the environment only; it is never printed, logged or committed.
  */
 import bcrypt from 'bcryptjs';
@@ -19,6 +21,9 @@ import { deleteObject, listObjects, putObject } from '../src/modules/files/stora
 import { buildDemoData, DEMO_TEAM_EMAILS, DEMO_TENANT_NAME } from './demo-data';
 import { insertDemoData } from './demo-insert';
 import { loadLocalEnv } from './env';
+import { buildPcnDocumentsData } from './pcn-data';
+import { PCN_DATASET } from './pcn/shared';
+import { wipeAllTables } from './pcn/wipe';
 
 /**
  * Build-time seeding is one-shot: SEED_DEMO_ON_BUILD must equal (a 7+ char prefix of) the commit SHA being built,
@@ -52,7 +57,9 @@ async function main() {
   const ownerEmail = process.env.DEMO_OWNER_EMAIL?.trim().toLowerCase();
   if (ownerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw new Error('DEMO_OWNER_EMAIL is not a valid email address.');
   const owner = ownerEmail ? { email: ownerEmail, name: process.env.DEMO_OWNER_NAME?.trim() || 'Pemilik Demo' } : undefined;
-  const data = buildDemoData(new Date(), await bcrypt.hash(password, 12), undefined, owner);
+  const pcn = process.env.SEED_DATASET?.trim() === PCN_DATASET;
+  const hash = await bcrypt.hash(password, 12);
+  const data = pcn ? buildPcnDocumentsData(new Date(), hash, owner) : buildDemoData(new Date(), hash, undefined, owner);
   const pool = new pg.Pool({ connectionString: url, max: 1, ssl: host.endsWith('.neon.tech') ? { rejectUnauthorized: true } : undefined });
   const db = drizzle(pool, { schema });
   let previous: { id: string }[] = [];
@@ -63,10 +70,16 @@ async function main() {
       await db.transaction(async (tx) => {
         // Previous demo tenant(s): named like the demo org AND containing a fixed demo-team account. A real
         // organization that merely shares the owner's email is never matched, so it can never be deleted here.
-        previous = await tx.selectDistinct({ id: schema.tenants.id }).from(schema.tenants)
-          .innerJoin(schema.users, eq(schema.users.tenantId, schema.tenants.id))
-          .where(and(eq(schema.tenants.name, DEMO_TENANT_NAME), inArray(schema.users.email, DEMO_TEAM_EMAILS())));
-        for (const t of previous) await tx.delete(schema.tenants).where(eq(schema.tenants.id, t.id)); // cascades to all tenant data
+        if (pcn) {
+          // Every organisation goes (their files are removed below), then the PCN demo world is inserted.
+          previous = await tx.select({ id: schema.tenants.id }).from(schema.tenants);
+          console.log(`[seed] SEED_DATASET=pcn: emptied ${(await wipeAllTables(tx)).length} tables.`);
+        } else {
+          previous = await tx.selectDistinct({ id: schema.tenants.id }).from(schema.tenants)
+            .innerJoin(schema.users, eq(schema.users.tenantId, schema.tenants.id))
+            .where(and(eq(schema.tenants.name, DEMO_TENANT_NAME), inArray(schema.users.email, DEMO_TEAM_EMAILS())));
+          for (const t of previous) await tx.delete(schema.tenants).where(eq(schema.tenants.id, t.id)); // cascades to all tenant data
+        }
         await insertDemoData(tx as unknown as Database, data);
       });
     } catch (err) {
@@ -75,8 +88,9 @@ async function main() {
     }
     // The previous demo tenant's files (its rows are gone with the cascade).
     let removed = 0;
-    for (const t of previous) for (const o of await listObjects(t.id)) { await deleteObject(o.key); removed++; }
-    console.log(`[seed] ${DEMO_TENANT_NAME} on ${host}: ${data.users.length} users, ${data.folders.length} folders, ${data.documents.length} documents, ${data.versions.length} versions, ${data.files.length} files stored${removed ? `, ${removed} old demo files removed` : ''}.`);
+    const kept = new Set(data.files.map((f) => f.key)); // a re-seed of the same tenant keeps the files just written
+    for (const t of previous) for (const o of await listObjects(t.id)) { if (kept.has(o.key)) continue; await deleteObject(o.key); removed++; }
+    console.log(`[seed] ${data.tenant.name} on ${host}: ${data.users.length} users, ${data.folders.length} folders, ${data.documents.length} documents, ${data.versions.length} versions, ${data.files.length} files stored${removed ? `, ${removed} old demo files removed` : ''}.`);
     console.log(`[seed] Demo logins: ${data.users.map((u) => `${u.email} (${u.role})`).join(', ')}. Password: the DEMO_PASSWORD you provided.`);
   } finally {
     await pool.end();

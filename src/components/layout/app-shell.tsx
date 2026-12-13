@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from 'lucide-react';
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/overlay';
 import { ToastProvider } from '@/components/ui/toast';
 import { LocaleSwitcher, useT } from '@/i18n/client';
 import { cn } from '@/lib/utils';
+import { switchTheme } from '@/lib/theme-switch';
 import { NAV, ROLE_LABEL, type Role } from './nav';
 import { SIDEBAR_COOKIE } from './sidebar-cookie';
 
@@ -110,15 +111,15 @@ function subscribeTheme(onChange: () => void) {
 
 function ThemeToggle() {
   const t = useT();
+  const ref = useRef<HTMLButtonElement>(null);
   const dark = useSyncExternalStore(subscribeTheme, () => document.documentElement.classList.contains('dark'), () => false);
-  const toggle = () => {
-    const next = !dark;
-    document.documentElement.classList.toggle('dark', next);
-    try { localStorage.setItem('theme', next ? 'dark' : 'light'); } catch { /* storage unavailable */ }
-  };
+  const label = dark ? t('Gunakan mode terang') : t('Gunakan mode gelap');
+  // The new theme spreads out from the button while the sun and moon rotate into place.
   return (
-    <button onClick={toggle} className="flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-muted hover:text-foreground" aria-label={dark ? t('Gunakan mode terang') : t('Gunakan mode gelap')}>
-      {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    <button ref={ref} type="button" onClick={() => switchTheme(!dark, ref.current)} aria-label={label} title={label} aria-pressed={dark} data-testid="theme-toggle"
+      className="relative flex size-9 items-center justify-center overflow-hidden rounded-md text-muted hover:bg-surface-muted hover:text-foreground">
+      <Sun className={cn('absolute size-4 transition-all duration-500 ease-[cubic-bezier(.34,1.56,.64,1)]', dark ? 'rotate-0 scale-100 opacity-100' : '-rotate-90 scale-0 opacity-0')} aria-hidden="true" />
+      <Moon className={cn('absolute size-4 transition-all duration-500 ease-[cubic-bezier(.34,1.56,.64,1)]', dark ? 'rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100')} aria-hidden="true" />
     </button>
   );
 }

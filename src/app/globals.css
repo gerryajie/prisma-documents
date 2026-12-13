@@ -144,3 +144,9 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Theme switch: circular reveal from the toggle (View Transitions; src/lib/theme-switch.ts). */
+html[data-theme-switch]::view-transition-old(root),
+html[data-theme-switch]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-theme-switch]::view-transition-old(root) { z-index: 1; }
+html[data-theme-switch]::view-transition-new(root) { z-index: 2; }

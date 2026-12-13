@@ -767,6 +767,10 @@ const messages: Messages = {
   "Token ini sudah dicabut.": "此令牌已被撤销。",
   "Departemen ini berasal dari Prisma HR. Ubah namanya di Prisma HR.": "此部门来自 Prisma HR。请在 Prisma HR 中重命名。",
   "atau": "或",
+  "Tampilkan menu samping": "显示侧边栏",
+  "Ciutkan menu samping": "收起侧边栏",
+  "Akun ini masuk lewat Akun PCN. Gunakan tombol \"Masuk dengan Akun PCN\".": "此账户通过 PCN 账户登录。请使用“使用 PCN 账户登录”按钮。",
+  "Password akun ini dikelola di Akun PCN.": "此账户的密码在 PCN 账户中管理。",
 };
 
 export default messages;

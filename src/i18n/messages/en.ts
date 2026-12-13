@@ -767,6 +767,10 @@ const messages: Messages = {
   "Token ini sudah dicabut.": "This token has already been revoked.",
   "Departemen ini berasal dari Prisma HR. Ubah namanya di Prisma HR.": "This department comes from Prisma HR. Rename it in Prisma HR.",
   "atau": "or",
+  "Tampilkan menu samping": "Show sidebar",
+  "Ciutkan menu samping": "Collapse sidebar",
+  "Akun ini masuk lewat Akun PCN. Gunakan tombol \"Masuk dengan Akun PCN\".": "This account signs in through PCN Account. Use the \"Sign in with PCN Account\" button.",
+  "Password akun ini dikelola di Akun PCN.": "This account's password is managed in PCN Account.",
 };
 
 export default messages;

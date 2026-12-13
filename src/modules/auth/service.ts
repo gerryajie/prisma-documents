@@ -6,6 +6,7 @@ import { auditEvents, loginAttempts, sessions, tenants, users } from '@/db/schem
 import { provisionTenant } from '@/modules/org/repository';
 import { msg } from '@/i18n/translate';
 import { codeMatches, hasOrganization, registrationCode, registrationMode } from './registration';
+import { ssoEnabled } from './sso-config';
 
 /*
  * Auth core (ADR-0002 §3, CRM-FR-001..003). Pure functions over a Database handle so they are testable
@@ -23,7 +24,7 @@ export const hashToken = (token: string) => createHash('sha256').update(token).d
 export const hashPassword = (password: string) => bcrypt.hash(password, BCRYPT_COST);
 
 export class AuthError extends Error {
-  constructor(public readonly code: 'invalid_credentials' | 'rate_limited' | 'inactive' | 'email_taken' | 'wrong_password' | 'registration_closed' | 'invalid_code', message: string) {
+  constructor(public readonly code: 'invalid_credentials' | 'rate_limited' | 'inactive' | 'email_taken' | 'wrong_password' | 'registration_closed' | 'invalid_code' | 'pcn_account', message: string) {
     super(message);
   }
 }
@@ -92,6 +93,9 @@ export async function authenticate(db: Database, emailInput: string, password: s
   await db.insert(loginAttempts).values({ email, success: Boolean(user && ok) });
   if (!user || !ok) throw new AuthError('invalid_credentials', msg('Email atau password salah.'));
   if (!user.isActive) throw new AuthError('inactive', msg('Akun Anda dinonaktifkan. Hubungi admin organisasi.'));
+  // An account linked to Akun PCN signs in at PCN (its password and optional two-step verification), never with a
+  // password kept here: otherwise a password reset by an admin of this app would bypass PCN.
+  if (user.pcnAccountId && ssoEnabled()) throw new AuthError('pcn_account', msg('Akun ini masuk lewat Akun PCN. Gunakan tombol "Masuk dengan Akun PCN".'));
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   return { userId: user.id, tenantId: user.tenantId };
 }

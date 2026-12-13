@@ -3,6 +3,7 @@ import { and, asc, desc, eq, isNull, type SQL } from 'drizzle-orm';
 import { getDb, type Database } from '@/db/client';
 import { departments, sessions, users } from '@/db/schema';
 import { hashPassword } from '@/modules/auth/service';
+import { ssoEnabled } from '@/modules/auth/sso-config';
 import { DomainError, ForbiddenError, NotFoundError, canManageUsers, type TenantContext } from '@/modules/shared/policy';
 import { audit } from '@/modules/shared/repository';
 import { canManageTarget, grantableRoles, type AssignableRole, type UserInput, type UsersListParams } from './schema';
@@ -36,7 +37,7 @@ const isUniqueViolation = (err: unknown) => {
  */
 export function usersRepo(db: Database = getDb()) {
   async function getTarget(ctx: TenantContext, id: string) {
-    const [row] = await db.select({ id: users.id, role: users.role, isActive: users.isActive, name: users.name, departmentId: users.departmentId })
+    const [row] = await db.select({ id: users.id, role: users.role, isActive: users.isActive, name: users.name, pcnAccountId: users.pcnAccountId, departmentId: users.departmentId })
       .from(users).where(and(eq(users.tenantId, ctx.tenantId), eq(users.id, id))).limit(1);
     if (!row) throw new NotFoundError(msg('pengguna'));
     if (!canManageTarget(ctx, row)) {
@@ -61,7 +62,7 @@ export function usersRepo(db: Database = getDb()) {
       else if (params.department) filters.push(eq(users.departmentId, params.department));
       return db.select({
         id: users.id, name: users.name, email: users.email, role: users.role, isActive: users.isActive, mustChangePassword: users.mustChangePassword,
-        lastLoginAt: users.lastLoginAt, createdAt: users.createdAt, departmentId: users.departmentId, departmentName: departments.name,
+        lastLoginAt: users.lastLoginAt, createdAt: users.createdAt, pcnAccountId: users.pcnAccountId, departmentId: users.departmentId, departmentName: departments.name,
       }).from(users)
         .leftJoin(departments, and(eq(departments.tenantId, users.tenantId), eq(departments.id, users.departmentId)))
         .where(and(...filters)).orderBy(desc(users.isActive), asc(users.name));
@@ -138,6 +139,8 @@ export function usersRepo(db: Database = getDb()) {
       assertManager(ctx);
       const target = await getTarget(ctx, id);
       if (!target.isActive) throw new DomainError(msg('Aktifkan pengguna terlebih dahulu.'));
+      // Akun PCN people have no password here: a temporary one would let them (or the admin) skip PCN sign-in.
+      if (target.pcnAccountId && ssoEnabled()) throw new DomainError(msg('Password akun ini dikelola di Akun PCN.'));
       const tempPassword = generateTempPassword();
       await db.transaction(async (tx) => {
         await tx.update(users).set({ passwordHash: await hashPassword(tempPassword), mustChangePassword: true })

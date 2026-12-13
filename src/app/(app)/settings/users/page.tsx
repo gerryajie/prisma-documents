@@ -68,7 +68,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             {rows.map((u) => (
               <TR key={u.id} className={u.isActive ? undefined : 'opacity-60'}>
                 <TD>
-                  <p className="font-medium">{u.name}{u.id === ctx.userId && <span className="ml-1.5 text-xs font-normal text-muted">{t('(Anda)')}</span>}</p>
+                  <p className="font-medium">{u.name}{u.id === ctx.userId && <span className="ml-1.5 text-xs font-normal text-muted">{t('(Anda)')}</span>}{u.pcnAccountId && authMode() !== 'local' && <span className="ml-1.5 text-xs font-normal text-muted" data-testid="pcn-linked">· {t('Akun PCN')}</span>}</p>
                   <p className="text-[13px] text-muted">{u.email}</p>
                   <p className="text-[13px] text-muted lg:hidden">{u.departmentName ?? t('Tanpa departemen')}</p>
                   <div className="mt-1 sm:hidden">{status(t, u)}</div>
@@ -78,7 +78,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <TD className="hidden sm:table-cell">{status(t, u)}</TD>
                 <TD className="hidden whitespace-nowrap text-muted md:table-cell">{u.lastLoginAt ? dateTime.format(u.lastLoginAt) : t('Belum pernah')}</TD>
                 <TD className="text-right">
-                  {canManageTarget(ctx, u) && <UserRowActions user={{ id: u.id, name: u.name, role: u.role, isActive: u.isActive, departmentId: u.departmentId }} roles={roles} departments={departments} canResetPassword={!sso} />}
+                  {canManageTarget(ctx, u) && <UserRowActions user={{ id: u.id, name: u.name, role: u.role, isActive: u.isActive, departmentId: u.departmentId }} roles={roles} departments={departments} canResetPassword={!sso && !(u.pcnAccountId && authMode() === 'hybrid')} />}
                 </TD>
               </TR>
             ))}

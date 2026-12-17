@@ -2,7 +2,7 @@
 
 /*
  * Prisma design tokens (UI-UX-BRAND-STANDARDS, D-026).
- * Brand = the PT Prisma Centra Nusantara logo: deep navy foundation, logo blue/sky/cyan for interaction and
+ * Brand = the Hebat AI logo: deep navy foundation, logo blue/sky/cyan for interaction and
  * information, the logo's orange triangle as the single warm accent (AI, active state). Neutral surfaces, soft gradients.
  * Semantic tokens are CSS variables so light/dark share one component vocabulary.
  */
@@ -17,7 +17,7 @@
   --color-navy-700: #0d3a72;
   --color-navy-600: #134a8c;
 
-  /* PT Prisma Centra Nusantara logo blues (sampled from pcn-mark.png): deep #083d78, blue #066dc0, sky #059ce6, cyan #08c3f4. */
+  /* Hebat AI logo blues (sampled from pcn-mark.png): deep #083d78, blue #066dc0, sky #059ce6, cyan #08c3f4. */
   --color-brand-800: #083d78;
   --color-brand-700: #0558a8;
   --color-brand-600: #066dc0;

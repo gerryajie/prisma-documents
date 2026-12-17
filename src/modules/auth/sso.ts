@@ -7,7 +7,7 @@ import { ssoSettings, type SsoSettings } from './sso-config';
 import { identityFromClaims, markSsoChecked, provisionFromPcn, SsoError } from './sso-service';
 
 /*
- * The OpenID Connect side of "Masuk dengan Akun PCN" (PRS-ARC-003 §3.4): authorization code flow with PKCE, state and
+ * The OpenID Connect side of "Masuk dengan Akun HebatAI" (PRS-ARC-003 §3.4): authorization code flow with PKCE, state and
  * nonce, verified with openid-client. The flow values live in a short-lived httpOnly cookie between the two requests.
  */
 
@@ -16,7 +16,7 @@ export const SSO_FLOW_MAX_AGE_S = 10 * 60;
 
 let cached: { key: string; config: Promise<oidc.Configuration> } | undefined;
 
-/** Discovery once per process (and again if the settings change); http only for a local PCN. */
+/** Discovery once per process (and again if the settings change); http only for a local HebatAI. */
 function configFor(s: SsoSettings): Promise<oidc.Configuration> {
   const key = `${s.issuer}|${s.clientId}|${s.clientSecret}`;
   if (cached?.key !== key) {
@@ -30,7 +30,7 @@ function configFor(s: SsoSettings): Promise<oidc.Configuration> {
 }
 
 /**
- * This app's public address. APP_URL pins it (it must match the return address registered at PCN); otherwise the
+ * This app's public address. APP_URL pins it (it must match the return address registered at HebatAI); otherwise the
  * forwarded/host header, because `next start` rewrites request.url to localhost.
  */
 export async function appOrigin(): Promise<string> {
@@ -60,7 +60,7 @@ function requireSettings(): SsoSettings {
   return s;
 }
 
-/** Step 1: where to send the browser at PCN, and the cookie that carries the PKCE verifier, state and nonce. */
+/** Step 1: where to send the browser at HebatAI, and the cookie that carries the PKCE verifier, state and nonce. */
 export async function beginSignIn(origin: string): Promise<{ url: string; flowCookie: string }> {
   const s = requireSettings();
   const config = await configFor(s).catch(() => { throw new SsoError('unavailable'); });
@@ -72,7 +72,7 @@ export async function beginSignIn(origin: string): Promise<{ url: string; flowCo
   return { url: url.href, flowCookie: encodeFlow(flow) };
 }
 
-/** Step 2: the code PCN sent back → verified ID token claims (signature, issuer, audience, expiry, state, nonce, PKCE). */
+/** Step 2: the code HebatAI sent back → verified ID token claims (signature, issuer, audience, expiry, state, nonce, PKCE). */
 export async function completeSignIn(origin: string, search: string, flowCookie: string | undefined): Promise<{ claims: Record<string, unknown>; settings: SsoSettings }> {
   const s = requireSettings();
   const params = new URLSearchParams(search);
@@ -94,7 +94,7 @@ export async function completeSignIn(origin: string, search: string, flowCookie:
   }
 }
 
-/** PCN sign-out (ends the PCN session too), then back to this app's login page when that address is registered. */
+/** HebatAI sign-out (ends the HebatAI session too), then back to this app's login page when that address is registered. */
 export function pcnLogoutUrl(origin: string): string | null {
   const s = ssoSettings();
   if (!s) return null;

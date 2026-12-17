@@ -39,7 +39,7 @@ export const tenants = pgTable('tenants', {
   /** DMS-FR-026: upload limit per file and storage quota for the organisation. */
   maxFileMb: smallint('max_file_mb').notNull().default(25),
   storageQuotaMb: integer('storage_quota_mb').notNull().default(1024),
-  /** PRS-ARC-003: the organisation's id at Akun PCN (pcn_tenant_id); set when it was created by SSO sign-in. */
+  /** PRS-ARC-003: the organisation's id at Akun HebatAI (pcn_tenant_id); set when it was created by SSO sign-in. */
   pcnTenantId: text('pcn_tenant_id').unique(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -75,7 +75,7 @@ export const users = pgTable('users', {
   isActive: boolean('is_active').notNull().default(true),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
-  /** PRS-ARC-003: the person's Akun PCN id (ID token `sub`); null for local accounts. */
+  /** PRS-ARC-003: the person's Akun HebatAI id (ID token `sub`); null for local accounts. */
   pcnAccountId: text('pcn_account_id').unique(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -92,7 +92,7 @@ export const sessions = pgTable('sessions', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  /** PRS-ARC-003 §2.3: last successful Akun PCN status check for this session (SSO sign-ins only). */
+  /** PRS-ARC-003 §2.3: last successful Akun HebatAI status check for this session (SSO sign-ins only). */
   ssoCheckedAt: timestamp('sso_checked_at', { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [index('idx_sessions_user').on(t.userId), index('idx_sessions_expires').on(t.expiresAt)]);

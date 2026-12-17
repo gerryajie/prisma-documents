@@ -45,12 +45,12 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      {/* Akun PCN: people are added (and their passwords managed) at PCN by the organisation's owner; they appear here
+      {/* Akun HebatAI: people are added (and their passwords managed) at HebatAI by the organisation's owner; they appear here
           on their first sign-in. Roles, departments and deactivation stay this app's decisions. */}
       <PageHeader title={t('Pengguna')}
-        description={sso ? `${t('{n} pengguna aktif di organisasi Anda.', { n: active })} ${t('Pengguna baru ditambahkan oleh pemilik organisasi di Akun PCN dan muncul di sini setelah masuk pertama kali.')}` : t('{n} pengguna aktif di organisasi Anda.', { n: active })}
+        description={sso ? `${t('{n} pengguna aktif di organisasi Anda.', { n: active })} ${t('Pengguna baru ditambahkan oleh pemilik organisasi di Akun HebatAI dan muncul di sini setelah masuk pertama kali.')}` : t('{n} pengguna aktif di organisasi Anda.', { n: active })}
         actions={sso
-          ? (pcn && <a href={`${pcn.portal}/pengguna`} className={buttonVariants({ variant: 'outline' })}><ExternalLink /> {t('Kelola di Akun PCN')}</a>)
+          ? (pcn && <a href={`${pcn.portal}/pengguna`} className={buttonVariants({ variant: 'outline' })}><ExternalLink /> {t('Kelola di Akun HebatAI')}</a>)
           : <AddUserButton roles={roles} departments={departments} />} />
       <Card>
         {departments.length > 0 && (
@@ -68,7 +68,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             {rows.map((u) => (
               <TR key={u.id} className={u.isActive ? undefined : 'opacity-60'}>
                 <TD>
-                  <p className="font-medium">{u.name}{u.id === ctx.userId && <span className="ml-1.5 text-xs font-normal text-muted">{t('(Anda)')}</span>}{u.pcnAccountId && authMode() !== 'local' && <span className="ml-1.5 text-xs font-normal text-muted" data-testid="pcn-linked">· {t('Akun PCN')}</span>}</p>
+                  <p className="font-medium">{u.name}{u.id === ctx.userId && <span className="ml-1.5 text-xs font-normal text-muted">{t('(Anda)')}</span>}{u.pcnAccountId && authMode() !== 'local' && <span className="ml-1.5 text-xs font-normal text-muted" data-testid="pcn-linked">· {t('Akun HebatAI')}</span>}</p>
                   <p className="text-[13px] text-muted">{u.email}</p>
                   <p className="text-[13px] text-muted lg:hidden">{u.departmentName ?? t('Tanpa departemen')}</p>
                   <div className="mt-1 sm:hidden">{status(t, u)}</div>

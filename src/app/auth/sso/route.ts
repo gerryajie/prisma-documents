@@ -4,10 +4,10 @@ import { appOrigin, beginSignIn, SSO_FLOW_COOKIE, SSO_FLOW_MAX_AGE_S } from '@/m
 import { ssoEnabled } from '@/modules/auth/sso-config';
 import { SsoError } from '@/modules/auth/sso-service';
 
-/** "Masuk dengan Akun PCN": off to the PCN sign-in, with PKCE/state/nonce kept in a 10-minute httpOnly cookie. */
+/** "Masuk dengan Akun HebatAI": off to the HebatAI sign-in, with PKCE/state/nonce kept in a 10-minute httpOnly cookie. */
 export async function GET() {
   const origin = await appOrigin();
-  // Start on the address PCN returns to (APP_URL): the flow cookie is per host, so a sign-in started on another
+  // Start on the address HebatAI returns to (APP_URL): the flow cookie is per host, so a sign-in started on another
   // address of this app (e.g. *.vercel.app next to the custom domain) could never be completed.
   const h = await headers();
   const host = h.get('x-forwarded-host')?.split(',')[0]?.trim() || h.get('host');

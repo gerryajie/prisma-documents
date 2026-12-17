@@ -20,9 +20,9 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
   const session = await resolveSession(db, token);
   if (!session) return session;
   const mode = authMode();
-  // hybrid: password accounts stay local; PCN-linked accounts are re-checked with PCN exactly like on an SSO server.
+  // hybrid: password accounts stay local; HebatAI-linked accounts are re-checked with HebatAI exactly like on an SSO server.
   if (mode === 'local' || (mode === 'hybrid' && !session.pcnAccountId)) return session;
-  // PRS-ARC-003 §2.3: an SSO server keeps only PCN-linked sessions, re-checked with PCN at least every 5 minutes.
+  // PRS-ARC-003 §2.3: an SSO server keeps only HebatAI-linked sessions, re-checked with HebatAI at least every 5 minutes.
   const settings = ssoSettings();
   return settings && (await ssoSessionStillValid(db, token, session, settings)) ? session : null;
 });

@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return {
     title: { default: 'Prisma Documents', template: '%s · Prisma Documents' },
-    description: t('Prisma Documents by PT Prisma Centra Nusantara: simpan, cari, setujui, dan kendalikan versi dokumen perusahaan dengan bantuan AI.'),
+    description: t('Prisma Documents by Hebat AI: simpan, cari, setujui, dan kendalikan versi dokumen perusahaan dengan bantuan AI.'),
     robots: { index: false, follow: false },
   };
 }

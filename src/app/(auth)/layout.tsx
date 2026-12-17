@@ -33,7 +33,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
             ))}
           </ul>
         </div>
-        <p className="relative mt-10 text-xs text-white/40">© {new Date().getFullYear()} PT Prisma Centra Nusantara</p>
+        <p className="relative mt-10 text-xs text-white/40">© {new Date().getFullYear()} Hebat AI</p>
       </aside>
       <main className="relative flex items-center justify-center px-4 py-10 sm:px-8">
         <LocaleSwitcher className="absolute right-4 top-4" />

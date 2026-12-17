@@ -87,7 +87,7 @@ type Pending = { kind: 'deactivate' | 'reset' } | { kind: 'password'; password: 
 /** Per-user actions: change role, reset password, deactivate/reactivate. Rendered only for users the actor may manage. */
 export function UserRowActions({ user, roles, departments, canResetPassword = true }: {
   user: { id: string; name: string; role: Role; isActive: boolean; departmentId: string | null }; roles: AssignableRole[]; departments: DepartmentOption[];
-  /** False with Akun PCN: passwords are managed at PCN. */
+  /** False with Akun HebatAI: passwords are managed at HebatAI. */
   canResetPassword?: boolean;
 }) {
   const { toast } = useToast();

@@ -7,8 +7,8 @@
  *   tsx --conditions=react-server scripts/seed.ts --build   -> Vercel build step: does nothing unless SEED_DEMO_ON_BUILD equals the commit
  *                                    SHA being built (one-shot; harmless to leave set) or '1' (remove afterwards)
  *   DEMO_OWNER_EMAIL / DEMO_OWNER_NAME (optional) -> real login for the demo owner, never committed
- *   SEED_DATASET=pcn -> EMPTIES EVERY TABLE first, then seeds the shared PCN demo world (scripts/pcn/shared.ts),
- *                       "PT Prisma Centra Nusantara", consistent with the other five Prisma apps
+ *   SEED_DATASET=pcn -> EMPTIES EVERY TABLE first, then seeds the shared HebatAI demo world (scripts/pcn/shared.ts),
+ *                       "Hebat AI", consistent with the other five Prisma apps
  * The demo password is read from the environment only; it is never printed, logged or committed.
  */
 import bcrypt from 'bcryptjs';
@@ -71,7 +71,7 @@ async function main() {
         // Previous demo tenant(s): named like the demo org AND containing a fixed demo-team account. A real
         // organization that merely shares the owner's email is never matched, so it can never be deleted here.
         if (pcn) {
-          // Every organisation goes (their files are removed below), then the PCN demo world is inserted.
+          // Every organisation goes (their files are removed below), then the HebatAI demo world is inserted.
           previous = await tx.select({ id: schema.tenants.id }).from(schema.tenants);
           console.log(`[seed] SEED_DATASET=pcn: emptied ${(await wipeAllTables(tx)).length} tables.`);
         } else {

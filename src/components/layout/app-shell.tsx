@@ -130,7 +130,7 @@ function initials(name: string) {
 
 export function AppShell({ user, tenantName, logoutAction, initialCollapsed = false, badges = {}, headerExtra, pcnAccountUrl, children }: {
   user: ShellUser; tenantName: string; logoutAction: () => Promise<void>; initialCollapsed?: boolean; badges?: Record<string, number>;
-  /** Akun PCN mode: the account portal at PCN replaces "change password" (the password lives there). */
+  /** Akun HebatAI mode: the account portal at HebatAI replaces "change password" (the password lives there). */
   pcnAccountUrl?: string;
   /** Extra header controls before the language switcher (e.g. the notification bell). */
   headerExtra?: React.ReactNode; children: React.ReactNode;
@@ -188,7 +188,7 @@ export function AppShell({ user, tenantName, logoutAction, initialCollapsed = fa
                   <DropdownMenuLabel><span className="block font-medium text-foreground">{user.name}</span>{user.email}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {pcnAccountUrl
-                    ? <DropdownMenuItem asChild><a href={pcnAccountUrl}><KeyRound /> {t('Akun PCN')}</a></DropdownMenuItem>
+                    ? <DropdownMenuItem asChild><a href={pcnAccountUrl}><KeyRound /> {t('Akun HebatAI')}</a></DropdownMenuItem>
                     : <DropdownMenuItem asChild><Link href="/change-password"><KeyRound /> {t('Ganti password')}</Link></DropdownMenuItem>}
                   <DropdownMenuItem danger onSelect={() => { void logoutAction(); }}><LogOut /> {t('Keluar')}</DropdownMenuItem>
                 </DropdownMenuContent>

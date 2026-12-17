@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
- * /auth = sign-in with Akun PCN (start and callback; PRS-ARC-003). `/api/integrations/` authenticates with a Bearer
+ * /auth = sign-in with Akun HebatAI (start and callback; PRS-ARC-003). `/api/integrations/` authenticates with a Bearer
  * integration token instead of a session cookie (PRS-ARC-002).
  */
 const PUBLIC = ['/login', '/register', '/auth', '/api/integrations'];

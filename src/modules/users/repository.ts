@@ -139,8 +139,8 @@ export function usersRepo(db: Database = getDb()) {
       assertManager(ctx);
       const target = await getTarget(ctx, id);
       if (!target.isActive) throw new DomainError(msg('Aktifkan pengguna terlebih dahulu.'));
-      // Akun PCN people have no password here: a temporary one would let them (or the admin) skip PCN sign-in.
-      if (target.pcnAccountId && ssoEnabled()) throw new DomainError(msg('Password akun ini dikelola di Akun PCN.'));
+      // Akun HebatAI people have no password here: a temporary one would let them (or the admin) skip HebatAI sign-in.
+      if (target.pcnAccountId && ssoEnabled()) throw new DomainError(msg('Password akun ini dikelola di Akun HebatAI.'));
       const tempPassword = generateTempPassword();
       await db.transaction(async (tx) => {
         await tx.update(users).set({ passwordHash: await hashPassword(tempPassword), mustChangePassword: true })

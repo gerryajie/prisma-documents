@@ -7,7 +7,7 @@ import { hashPassword, hashToken } from './service';
 import { PCN_MEMBER_ROLE, SSO_STATUS_GRACE_MS, SSO_STATUS_INTERVAL_MS, type SsoErrorReason, type SsoSettings } from './sso-config';
 
 /*
- * Akun PCN sign-in, the parts that touch this app's database (PRS-ARC-003 §2.2, §2.3, §4). Kept free of the OIDC
+ * Akun HebatAI sign-in, the parts that touch this app's database (PRS-ARC-003 §2.2, §2.3, §4). Kept free of the OIDC
  * library so they are tested directly against the local *_test database.
  */
 
@@ -30,15 +30,15 @@ export function identityFromClaims(claims: Record<string, unknown>): PcnIdentity
 
 /**
  * First sign-in creates the organisation (with this app's defaults) and the person; later sign-ins find them by
- * their PCN ids. The customer's owner becomes owner here, everyone else starts with the lowest role (PCN_MEMBER_ROLE) and the
- * owner sets roles in this app. A local account with the same email in the same PCN-linked organisation is linked;
+ * their HebatAI ids. The customer's owner becomes owner here, everyone else starts with the lowest role (PCN_MEMBER_ROLE) and the
+ * owner sets roles in this app. A local account with the same email in the same HebatAI-linked organisation is linked;
  * the same email in another organisation on this server is refused (one email = one organisation here).
  */
 export async function provisionFromPcn(db: Database, who: PcnIdentity, settings: Pick<SsoSettings, 'allowedTenant'>) {
   if (settings.allowedTenant && settings.allowedTenant !== who.tenantId) throw new SsoError('tenant');
   const unusablePassword = await hashPassword(randomBytes(32).toString('hex')); // SSO people never sign in locally
   return db.transaction(async (tx) => {
-    // One organisation per PCN id even when two people of a new customer sign in at the same moment.
+    // One organisation per HebatAI id even when two people of a new customer sign in at the same moment.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`prisma:sso:${who.tenantId}`}))`);
     let [tenant] = await tx.select().from(tenants).where(eq(tenants.pcnTenantId, who.tenantId)).limit(1);
     let createdTenant = false;
@@ -59,13 +59,13 @@ export async function provisionFromPcn(db: Database, who: PcnIdentity, settings:
         [user] = await tx.insert(users).values({
           tenantId, email: who.email, name: who.name, passwordHash: unusablePassword, role: who.role === 'owner' ? 'owner' : PCN_MEMBER_ROLE, pcnAccountId: who.sub,
         }).returning();
-        await tx.insert(auditEvents).values({ tenantId, actorId: user!.id, action: 'user.create', entityType: 'user', entityId: user!.id, details: { name: who.name, role: user!.role, via: 'Akun PCN' } });
+        await tx.insert(auditEvents).values({ tenantId, actorId: user!.id, action: 'user.create', entityType: 'user', entityId: user!.id, details: { name: who.name, role: user!.role, via: 'Akun HebatAI' } });
       }
     }
     if (user!.tenantId !== tenantId) throw new SsoError('email_taken');
     if (!user!.isActive) throw new SsoError('inactive');
-    if (createdTenant) await tx.insert(auditEvents).values({ tenantId, actorId: user!.id, action: 'organization.create', entityType: 'tenant', entityId: tenantId, details: { via: 'Akun PCN' } });
-    // PCN is the source of name and email; the role stays this app's decision.
+    if (createdTenant) await tx.insert(auditEvents).values({ tenantId, actorId: user!.id, action: 'organization.create', entityType: 'tenant', entityId: tenantId, details: { via: 'Akun HebatAI' } });
+    // HebatAI is the source of name and email; the role stays this app's decision.
     await tx.update(users).set({ name: who.name, email: who.email, lastLoginAt: new Date(), mustChangePassword: false }).where(eq(users.id, user!.id));
     return { userId: user!.id, tenant: { id: tenantId, name: tenant!.name }, createdTenant };
   });
@@ -78,8 +78,8 @@ export async function markSsoChecked(db: Database, token: string, at = new Date(
 type StatusFetch = (input: string, init: RequestInit) => Promise<Response>;
 
 /**
- * §2.3: at most every 5 minutes the session asks PCN whether the person may still use this app. Not allowed → the
- * session ends. PCN unreachable → the session continues for up to 30 minutes after the last good answer.
+ * §2.3: at most every 5 minutes the session asks HebatAI whether the person may still use this app. Not allowed → the
+ * session ends. HebatAI unreachable → the session continues for up to 30 minutes after the last good answer.
  */
 export async function ssoSessionStillValid(
   db: Database, token: string, session: { pcnAccountId: string | null; pcnTenantId: string | null; ssoCheckedAt: Date | null },

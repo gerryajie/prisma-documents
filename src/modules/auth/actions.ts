@@ -37,8 +37,8 @@ async function fieldErrors(error: z.ZodError, values?: Record<string, string>): 
   return { fieldErrors: await issuesToFieldErrors(error), values };
 }
 const tr = async (message: string) => (await getT())(message);
-/** PRS-ARC-003: on an SSO server people, passwords and organisations are managed at Akun PCN. */
-const SSO_ONLY = msg('Server ini memakai Akun PCN. Masuk dengan Akun PCN.');
+/** PRS-ARC-003: on an SSO server people, passwords and organisations are managed at Akun HebatAI. */
+const SSO_ONLY = msg('Server ini memakai Akun HebatAI. Masuk dengan Akun HebatAI.');
 
 async function startSession(userId: string, tenantId: string) {
   const { token, expiresAt } = await createSession(getDb(), userId, tenantId);
@@ -88,7 +88,7 @@ export async function logoutAction(): Promise<void> {
   const session = token ? await getSession() : null;
   if (token) await deleteSession(getDb(), token);
   jar.delete(SESSION_COOKIE);
-  // SSO: also end the Akun PCN session, so the next sign-in asks for the password again.
+  // SSO: also end the Akun HebatAI session, so the next sign-in asks for the password again.
   const pcn = authMode() === 'sso' || (session && pcnManagedAccount(session)) ? pcnLogoutUrl(await appOrigin()) : null;
   redirect(pcn ?? '/login');
 }

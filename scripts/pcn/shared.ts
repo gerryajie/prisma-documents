@@ -1,6 +1,6 @@
 /**
- * PCN demo world (PRS-STR-005), IDENTICAL in all six Prisma apps (scripts/pcn/shared.ts). One FICTIONAL IT & security
- * integrator, "PT Prisma Centra Nusantara": it sells and installs servers, networks, CCTV and access control. The whole
+ * HebatAI demo world (PRS-STR-005), IDENTICAL in all six Prisma apps (scripts/pcn/shared.ts). One FICTIONAL IT & security
+ * integrator, "Hebat AI": it sells and installs servers, networks, CCTV and access control. The whole
  * business story is simulated once, deterministically, so every app seeds the same people, customers, deals, projects,
  * purchase requests, orders, receipts, stock documents and documents, with the same ids and numbers:
  *   CRM deal won -> goods issue in Inventory + installation project in Projects -> material needs -> purchase request,
@@ -13,8 +13,8 @@
  */
 import { createHash } from 'node:crypto';
 
-export const PCN_TENANT_NAME = 'PT Prisma Centra Nusantara';
-export const PCN_DOMAIN = 'pcn.example';
+export const PCN_TENANT_NAME = 'Hebat AI';
+export const PCN_DOMAIN = 'hebatai.example';
 export const PCN_DATASET = 'pcn';
 
 const DAY = 86_400_000, HOUR = 3_600_000, MIN = 60_000, WIB = 7 * HOUR;
@@ -83,7 +83,7 @@ const ALL_ADMIN: Person['apps'] = { crm: 'admin', inventory: 'admin', procuremen
 /** `join`: a date, or days before today; `end`: contract end in days after today. 50 employees. */
 export const PEOPLE: readonly Person[] = [
   // Direksi
-  { key: 'owner', name: 'Direktur Utama PCN', gender: 'male', dept: 'dir', position: 'Direktur Utama', manager: null, type: 'permanent', join: '2012-04-02', ptkp: 'K/2', base: 45_000_000, allowance: 7_500_000, apps: ALL_OWNER },
+  { key: 'owner', name: 'Direktur Utama HebatAI', gender: 'male', dept: 'dir', position: 'Direktur Utama', manager: null, type: 'permanent', join: '2012-04-02', ptkp: 'K/2', base: 45_000_000, allowance: 7_500_000, apps: ALL_OWNER },
   { key: 'ratna', name: 'Ratna Kusumawati', gender: 'female', dept: 'dir', position: 'Direktur Operasional', manager: 'owner', type: 'permanent', join: '2013-08-05', ptkp: 'K/1', base: 32_000_000, allowance: 5_000_000, apps: ALL_ADMIN },
   // SDM & Umum
   { key: 'sari', name: 'Sari Wulandari', gender: 'female', dept: 'sdm', position: 'Manajer SDM & Umum', manager: 'ratna', type: 'permanent', join: '2016-07-11', ptkp: 'K/1', base: 16_000_000, allowance: 2_000_000, apps: { hr: 'admin', documents: 'admin' } },
@@ -140,16 +140,16 @@ export const PEOPLE: readonly Person[] = [
   { key: 'maria', name: 'Maria Ulfa', gender: 'female', dept: 'gdg', position: 'Admin Gudang', manager: 'lestari', type: 'permanent', join: '2020-04-06', ptkp: 'TK/0', base: 6_300_000, allowance: 500_000, shift: true, apps: { inventory: 'staff' } },
   { key: 'teguh', name: 'Teguh Wibowo', gender: 'male', dept: 'gdg', position: 'Driver', manager: 'lestari', type: 'permanent', join: '2019-02-18', ptkp: 'K/2', base: 5_700_000, allowance: 800_000, shift: true, field: true, apps: {} },
 ];
-if (PEOPLE.length !== 50 || new Set(PEOPLE.map((p) => p.key)).size !== 50) throw new Error('PCN demo: 50 unique people expected');
+if (PEOPLE.length !== 50 || new Set(PEOPLE.map((p) => p.key)).size !== 50) throw new Error('HebatAI demo: 50 unique people expected');
 
-/** Login of a person: `first.last@pcn.example` (the owner's real login comes from the environment). */
+/** Login of a person: `first.last@hebatai.example` (the owner's real login comes from the environment). */
 export function emailOf(p: Person): string {
   if (p.key === 'owner') return `direktur@${PCN_DOMAIN}`;
   const parts = p.name.toLowerCase().replace(/[^a-z ]/g, '').split(' ').filter(Boolean);
   return `${parts[0]}.${parts[parts.length - 1]}@${PCN_DOMAIN}`;
 }
-if (new Set(PEOPLE.map(emailOf)).size !== PEOPLE.length) throw new Error('PCN demo: duplicate login emails');
-export const person = (key: string): Person => { const p = PEOPLE.find((x) => x.key === key); if (!p) throw new Error(`PCN demo: unknown person ${key}`); return p; };
+if (new Set(PEOPLE.map(emailOf)).size !== PEOPLE.length) throw new Error('HebatAI demo: duplicate login emails');
+export const person = (key: string): Person => { const p = PEOPLE.find((x) => x.key === key); if (!p) throw new Error(`HebatAI demo: unknown person ${key}`); return p; };
 /** People with a login in `app`, owner first. */
 export const usersOf = (app: AppKey) => PEOPLE.filter((p) => p.apps[app] && !p.exit);
 /** The same person has the same user id in every app (handy when reading audit trails side by side). */
@@ -217,8 +217,8 @@ export const PRODUCTS: readonly Product[] = [
   P('TRAY-3M', 'Cable Tray 3 m', 'cbl', 'batang', 285_000, 360_000, 20),
   P('PNL-PATCH-24', 'Patch Panel 24 Port Cat6', 'cbl', 'unit', 780_000, 980_000, 6),
 ];
-if (PRODUCTS.length !== 50) throw new Error('PCN demo: 50 products expected');
-export const productBySku = (sku: string): Product => { const p = PRODUCTS.find((x) => x.sku === sku); if (!p) throw new Error(`PCN demo: unknown SKU ${sku}`); return p; };
+if (PRODUCTS.length !== 50) throw new Error('HebatAI demo: 50 products expected');
+export const productBySku = (sku: string): Product => { const p = PRODUCTS.find((x) => x.sku === sku); if (!p) throw new Error(`HebatAI demo: unknown SKU ${sku}`); return p; };
 export const warehouseIdOf = (key: LocKey) => pcnId(`warehouse:${key}`);
 export const categoryIdOf = (key: CatKey) => pcnId(`category:${key}`);
 
@@ -283,7 +283,7 @@ export const COMPANIES: readonly Company[] = (() => {
     owner: i % 11 === 5 ? 'bambang' : SALES_KEYS[i % SALES_KEYS.length]!, createdDaysAgo: r.int(120, 200),
   }));
 })();
-if (COMPANIES.length !== 50) throw new Error('PCN demo: 50 companies expected');
+if (COMPANIES.length !== 50) throw new Error('HebatAI demo: 50 companies expected');
 const C_FIRST = ['Agus', 'Rina', 'Budi', 'Dewi', 'Hendra', 'Lestari', 'Fajar', 'Maya', 'Joko', 'Ratna', 'Irfan', 'Siti', 'Andi', 'Wulan', 'Rizky', 'Nadia', 'Teguh', 'Indah', 'Arif', 'Fitri', 'Eko', 'Yuni', 'Doni', 'Sinta'] as const;
 const C_LAST = ['Santoso', 'Wijaya', 'Kurniawan', 'Hartono', 'Saputra', 'Lubis', 'Siregar', 'Nugroho', 'Setiawan', 'Gunawan', 'Halim', 'Simanjuntak', 'Utami', 'Rahman', 'Susanto'] as const;
 const C_POSITIONS = ['IT Manager', 'Kepala Bagian Umum', 'Procurement Officer', 'Direktur Operasional', 'Facility Manager', 'Kepala Keamanan', 'Staf IT'] as const;
@@ -500,7 +500,7 @@ export function buildWorld(real: Date): PcnWorld {
     projects.push(p);
   });
   const INTERNAL: [string, string, string, number, number, Project['status'], string | null][] = [
-    ['ISO27', 'Sertifikasi ISO 27001 PCN', 'Persiapan audit sertifikasi keamanan informasi: kebijakan, risk assessment, dan pelatihan karyawan.', 75, 60, 'active', null],
+    ['ISO27', 'Sertifikasi ISO 27001 HebatAI', 'Persiapan audit sertifikasi keamanan informasi: kebijakan, risk assessment, dan pelatihan karyawan.', 75, 60, 'active', null],
     ['RNVSR', 'Renovasi ruang server kantor pusat', 'Penataan ulang rak, kelistrikan dan pendingin ruang server internal Jakarta.', 40, 25, 'completed', null],
     ['SOPINS', 'Standarisasi SOP instalasi lapangan', 'Menyusun SOP instalasi CCTV, jaringan dan K3 untuk seluruh teknisi.', 50, 20, 'active', null],
     ['TRNQ4', 'Pelatihan sertifikasi teknisi Q4', 'Program pelatihan dan ujian sertifikasi vendor untuk tim teknisi.', 20, 40, 'planning', null],
@@ -841,7 +841,7 @@ export function buildWorld(real: Date): PcnWorld {
       d.lines = d.lines.map((l, i) => { const sys = running.get(`${l.sku}:${d.wh}`) ?? 0; const counted = Math.max(0, sys - (i === 1 || i === 4 ? 1 : 0)); return { sku: l.sku, quantity: counted - sys, counted, system: sys }; });
     }
     for (const l of d.lines) {
-      const add = (wh: LocKey, q: number) => { const key = `${l.sku}:${wh}`; const v = (running.get(key) ?? 0) + q; if (v < 0) throw new Error(`PCN demo: negative stock ${key} after ${d.type}`); running.set(key, v); };
+      const add = (wh: LocKey, q: number) => { const key = `${l.sku}:${wh}`; const v = (running.get(key) ?? 0) + q; if (v < 0) throw new Error(`HebatAI demo: negative stock ${key} after ${d.type}`); running.set(key, v); };
       if (d.type === 'receipt') add(d.wh, l.quantity);
       else if (d.type === 'issue') add(d.wh, -l.quantity);
       else if (d.type === 'transfer') { add(d.wh, -l.quantity); add(d.to!, l.quantity); }
@@ -892,7 +892,7 @@ export function buildWorld(real: Date): PcnWorld {
     ['KBJ', 'Kebijakan Cuti & Izin Karyawan', 'sdm', 'sari', 175, 'published', 1, ['kebijakan', 'cuti'], 'Hak cuti tahunan 12 hari, cuti sakit, cuti khusus dan prosedur pengajuan.'],
     ['KBJ', 'Kebijakan Perjalanan Dinas', 'keu', 'yuliana', 140, 'published', 1, ['kebijakan', 'perjalanan-dinas'], 'Uang harian, akomodasi dan pertanggungjawaban biaya perjalanan dinas.'],
     ['KBJ', 'Kebijakan Penggunaan Aset TI', 'dir', 'ratna', 30, 'in_review', 1, ['kebijakan', 'aset'], 'Penggunaan laptop, perangkat lunak berlisensi dan pengembalian aset.'],
-    ['LGL', 'NIB & Izin Usaha PT Prisma Centra Nusantara', 'dir', 'ratna', 180, 'published', 1, ['legal', 'izin'], 'Nomor Induk Berusaha dan izin usaha perdagangan & jasa instalasi.'],
+    ['LGL', 'NIB & Izin Usaha Hebat AI', 'dir', 'ratna', 180, 'published', 1, ['legal', 'izin'], 'Nomor Induk Berusaha dan izin usaha perdagangan & jasa instalasi.'],
     ['LGL', 'Sertifikat ISO 9001:2015', 'dir', 'ratna', 100, 'published', 1, ['legal', 'iso9001'], 'Sertifikat sistem manajemen mutu, berlaku tiga tahun.'],
     ['TPL', 'Template Berita Acara Serah Terima (BAST)', 'prj', 'hana', 130, 'published', 1, ['template', 'bast'], 'Template BAST proyek instalasi.'],
     ['TPL', 'Template Surat Penawaran Harga', 'jual', 'ayu', 110, 'published', 1, ['template', 'penawaran'], 'Template penawaran harga perangkat dan jasa instalasi.'],

@@ -10,7 +10,7 @@ export const generateMetadata = pageTitle('Daftar');
 
 export default async function RegisterPage() {
   if (await getSession()) redirect('/dashboard');
-  // Akun PCN: organisations register at PCN (approved by PCN), not here.
+  // Akun HebatAI: organisations register at HebatAI (approved by HebatAI), not here.
   if (ssoEnabled()) redirect(pcnLinks()?.register ?? '/login?sso=not_configured');
   const [t, registration] = await Promise.all([getT(), registrationState()]);
   if (!registration.open) return (

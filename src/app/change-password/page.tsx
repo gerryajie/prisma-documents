@@ -12,7 +12,7 @@ export const generateMetadata = pageTitle('Ganti password');
 /** Standalone page: mandatory on first login (CRM-FR-002), also reachable from the user menu. */
 export default async function ChangePasswordPage() {
   const session = await requireSession();
-  // Akun PCN: the password lives at PCN.
+  // Akun HebatAI: the password lives at HebatAI.
   if (pcnManagedAccount(session)) redirect(pcnLinks()?.password ?? '/dashboard');
   const t = await getT();
   return (

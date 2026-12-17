@@ -19,7 +19,7 @@ describe('SSO settings (PRS-ARC-003 §4)', () => {
     expect(authMode({ AUTH_MODE: 'other' })).toBe('local');
     expect(authMode({ AUTH_MODE: 'Hybrid' })).toBe('hybrid');
     expect([ssoEnabled({}), ssoEnabled({ AUTH_MODE: 'sso' }), ssoEnabled({ AUTH_MODE: 'hybrid' })]).toEqual([false, true, true]);
-    // hybrid: only PCN-linked accounts are managed at PCN; password accounts keep their password and sign-out here.
+    // hybrid: only HebatAI-linked accounts are managed at HebatAI; password accounts keep their password and sign-out here.
     expect(pcnManagedAccount({ pcnAccountId: null }, { AUTH_MODE: 'hybrid' })).toBe(false);
     expect(pcnManagedAccount({ pcnAccountId: 'acc_1' }, { AUTH_MODE: 'hybrid' })).toBe(true);
     expect(pcnManagedAccount({ pcnAccountId: null }, { AUTH_MODE: 'sso' })).toBe(true);
@@ -34,7 +34,7 @@ describe('SSO settings (PRS-ARC-003 §4)', () => {
     expect(ssoSettings({ ...ENV, SSO_ALLOWED_TENANT: ' t9 ' })?.allowedTenant).toBe('t9');
   });
 
-  it('links to PCN registration with this app preselected', () => {
+  it('links to HebatAI registration with this app preselected', () => {
     expect(pcnLinks(ENV)).toEqual({ register: 'https://pcn.example/akun/daftar?app=document', password: 'https://pcn.example/akun/password', portal: 'https://pcn.example/akun' });
     expect(pcnLinks({})).toBeNull();
   });
@@ -57,7 +57,7 @@ describe.skipIf(!hasTestDb)('first sign-in provisioning and the status check (PR
   beforeEach(async () => { await resetDb(); });
   afterAll(async () => { await closeTestDb(); });
 
-  it('creates the organisation with its defaults and the PCN owner as owner, once', async () => {
+  it('creates the organisation with its defaults and the HebatAI owner as owner, once', async () => {
     const first = await provisionFromPcn(db(), owner, SETTINGS);
     expect(first.createdTenant).toBe(true);
     const [tenant] = await db().select().from(tenants).where(eq(tenants.id, first.tenant.id));
@@ -124,14 +124,14 @@ describe.skipIf(!hasTestDb)('first sign-in provisioning and the status check (PR
     }
     const row = async (token: string) => (await db().select().from(sessions).where(eq(sessions.tokenHash, hashToken(token))))[0];
 
-    it('does not ask PCN again within 5 minutes', async () => {
+    it('does not ask HebatAI again within 5 minutes', async () => {
       const { token, session } = await signedIn();
       const f = answer({ active: true });
       expect(await ssoSessionStillValid(db(), token, session, SETTINGS, f, at(SSO_STATUS_INTERVAL_MS - 1))).toBe(true);
       expect(f).not.toHaveBeenCalled();
     });
 
-    it('asks PCN after 5 minutes with the client credentials and records the answer', async () => {
+    it('asks HebatAI after 5 minutes with the client credentials and records the answer', async () => {
       const { token, session } = await signedIn();
       const f = answer({ active: true, check_again_in: 300 });
       expect(await ssoSessionStillValid(db(), token, session, SETTINGS, f, at(SSO_STATUS_INTERVAL_MS))).toBe(true);
@@ -142,18 +142,18 @@ describe.skipIf(!hasTestDb)('first sign-in provisioning and the status check (PR
       expect((await row(token))!.ssoCheckedAt).toEqual(at(SSO_STATUS_INTERVAL_MS));
     });
 
-    it('ends the session when PCN says no', async () => {
+    it('ends the session when HebatAI says no', async () => {
       const { token, session } = await signedIn();
       expect(await ssoSessionStillValid(db(), token, session, SETTINGS, answer({ active: false, reason: 'organization_suspended' }), at(SSO_STATUS_INTERVAL_MS))).toBe(false);
       expect(await row(token)).toBeUndefined();
     });
 
-    it('keeps the session up to 30 minutes while PCN is unreachable', async () => {
+    it('keeps the session up to 30 minutes while HebatAI is unreachable', async () => {
       const { token, session } = await signedIn();
       expect(await ssoSessionStillValid(db(), token, session, SETTINGS, down(), at(SSO_STATUS_GRACE_MS - 1))).toBe(true);
       expect(await ssoSessionStillValid(db(), token, session, SETTINGS, answer({ error: 'server_error' }, 503), at(SSO_STATUS_GRACE_MS - 1))).toBe(true);
       expect(await ssoSessionStillValid(db(), token, session, SETTINGS, down(), at(SSO_STATUS_GRACE_MS))).toBe(false);
-      expect(await row(token)).toBeDefined(); // not deleted: PCN never said no
+      expect(await row(token)).toBeDefined(); // not deleted: HebatAI never said no
     });
 
     it('refuses sessions of local accounts', async () => {

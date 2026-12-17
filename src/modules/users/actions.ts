@@ -11,11 +11,11 @@ import { departmentChangeInput, roleInput, userInput } from './schema';
 /** Result carrying a one-time temporary password. It is only returned to the acting admin's browser, never logged. */
 export type TempPasswordState = FormState & { tempPassword?: string; email?: string };
 
-/** Akun PCN: users and passwords are managed at PCN, so this app neither creates users nor issues passwords. */
+/** Akun HebatAI: users and passwords are managed at HebatAI, so this app neither creates users nor issues passwords. */
 async function pcnManaged(): Promise<TempPasswordState | null> {
   if (authMode() !== 'sso') return null;
   const t = await getT();
-  return { error: t('Pengguna dan password dikelola di Akun PCN.') };
+  return { error: t('Pengguna dan password dikelola di Akun HebatAI.') };
 }
 
 export async function createUserAction(_: TempPasswordState, form: FormData): Promise<TempPasswordState> {

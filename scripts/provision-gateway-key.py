@@ -9,9 +9,9 @@ P-deploy: provision the non-personal `svc-documents` Gateway account and the Pri
 """
 import getpass, json, os, secrets, string, sys, time, urllib.error, urllib.request
 
-GW = 'https://server-iota-one-22.vercel.app/api/v1'
+GW = 'https://hebatai-ai-server.vercel.app/api/v1'
 APP_ID = 'document-management'
-SVC_EMAIL = 'svc-documents@prismatech.co.id'
+SVC_EMAIL = 'svc-documents@hebatai.example'
 SECRETS = os.path.expanduser('~/.prisma-secrets/documents-production.env')
 
 

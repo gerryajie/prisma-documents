@@ -7,7 +7,7 @@ import { ssoEnabled } from '@/modules/auth/sso-config';
 import { SsoError } from '@/modules/auth/sso-service';
 
 /**
- * PCN sends the person back here with a one-time code. Verified claims → this app's organisation and account (created on
+ * HebatAI sends the person back here with a one-time code. Verified claims → this app's organisation and account (created on
  * the first sign-in) → a normal app session. Any problem → the login page with the reason.
  */
 export async function GET(request: Request) {

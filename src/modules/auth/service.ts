@@ -32,7 +32,7 @@ export class AuthError extends Error {
 export interface SessionUser {
   userId: string; tenantId: string; tenantName: string; name: string; email: string;
   role: 'owner' | 'admin' | 'manager' | 'staff'; mustChangePassword: boolean;
-  /** Akun PCN link (PRS-ARC-003); null for local accounts. */
+  /** Akun HebatAI link (PRS-ARC-003); null for local accounts. */
   pcnAccountId: string | null; pcnTenantId: string | null; ssoCheckedAt: Date | null;
 }
 
@@ -93,9 +93,9 @@ export async function authenticate(db: Database, emailInput: string, password: s
   await db.insert(loginAttempts).values({ email, success: Boolean(user && ok) });
   if (!user || !ok) throw new AuthError('invalid_credentials', msg('Email atau password salah.'));
   if (!user.isActive) throw new AuthError('inactive', msg('Akun Anda dinonaktifkan. Hubungi admin organisasi.'));
-  // An account linked to Akun PCN signs in at PCN (its password and optional two-step verification), never with a
-  // password kept here: otherwise a password reset by an admin of this app would bypass PCN.
-  if (user.pcnAccountId && ssoEnabled()) throw new AuthError('pcn_account', msg('Akun ini masuk lewat Akun PCN. Gunakan tombol "Masuk dengan Akun PCN".'));
+  // An account linked to Akun HebatAI signs in at HebatAI (its password and optional two-step verification), never with a
+  // password kept here: otherwise a password reset by an admin of this app would bypass HebatAI.
+  if (user.pcnAccountId && ssoEnabled()) throw new AuthError('pcn_account', msg('Akun ini masuk lewat Akun HebatAI. Gunakan tombol "Masuk dengan Akun HebatAI".'));
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   return { userId: user.id, tenantId: user.tenantId };
 }

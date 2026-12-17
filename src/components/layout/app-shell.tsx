@@ -153,7 +153,7 @@ export function AppShell({ user, tenantName, logoutAction, initialCollapsed = fa
             <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-navy-950/60 lg:hidden" />
             <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 w-72 shadow-raised animate-fade-in lg:hidden">
               <DialogPrimitive.Title className="sr-only">{t('Menu navigasi')}</DialogPrimitive.Title>
-              <DialogPrimitive.Description className="sr-only">{t('Navigasi utama Prisma Documents')}</DialogPrimitive.Description>
+              <DialogPrimitive.Description className="sr-only">{t('Navigasi utama HebatAI Documents')}</DialogPrimitive.Description>
               <SidebarFrame role={user.role} tenantName={tenantName} badges={badges} onNavigate={() => setMobileOpen(false)} />
               <DialogPrimitive.Close className="absolute right-3 top-4 rounded-md p-1.5 text-sidebar-foreground hover:bg-white/10" aria-label={t('Tutup menu')}><X className="size-4" /></DialogPrimitive.Close>
             </DialogPrimitive.Content>

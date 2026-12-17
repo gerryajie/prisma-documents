@@ -27,7 +27,7 @@ describe.skipIf(!hasTestDb)('PRS-ARC-002 A4/C4: Documents integration', () => {
   async function setup() {
     const a = await seedTenant('A', ['owner', 'manager', 'staff']);
     const [owner, mgr, staff] = a.all as [TenantContext, TenantContext, TenantContext];
-    const raw = await tokensRepo(db()).create(owner, 'Prisma CRM');
+    const raw = await tokensRepo(db()).create(owner, 'HebatAI CRM');
     const f = foldersRepo(db());
     const umum = await f.create(owner, null, { name: 'Umum' });
     const direksi = await f.create(owner, null, { name: 'Direksi' });
@@ -60,11 +60,11 @@ describe.skipIf(!hasTestDb)('PRS-ARC-002 A4/C4: Documents integration', () => {
     expect((await integrationSearch(raw, { q: 'kontrak', asEmail: 'orang-lain@contoh.example' }, db())).body).toEqual({ results: [], reason: 'no_account' });
     // a token of another organisation sees nothing of this one
     const b = await seedTenant('B', ['owner']);
-    const rawB = await tokensRepo(db()).create(b.owner, 'Prisma CRM');
+    const rawB = await tokensRepo(db()).create(b.owner, 'HebatAI CRM');
     expect((await integrationSearch(rawB, { q: 'kontrak', asEmail: await email(owner) }, db())).body).toEqual({ results: [], reason: 'no_account' });
   });
 
-  it('A4: departments from Prisma HR are created, linked by name, renamed, and removed or detached', async () => {
+  it('A4: departments from HebatAI HR are created, linked by name, renamed, and removed or detached', async () => {
     const { a, owner, mgr, raw } = await setup();
     const t = a.tenant.id;
     await orgRepo(db()).createDepartment(owner, { name: 'keuangan' });

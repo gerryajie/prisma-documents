@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * Prisma design tokens (UI-UX-BRAND-STANDARDS, D-026).
+ * HebatAI design tokens (UI-UX-BRAND-STANDARDS, D-026).
  * Brand = the Hebat AI logo: deep navy foundation, logo blue/sky/cyan for interaction and
  * information, the logo's orange triangle as the single warm accent (AI, active state). Neutral surfaces, soft gradients.
  * Semantic tokens are CSS variables so light/dark share one component vocabulary.

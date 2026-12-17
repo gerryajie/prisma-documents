@@ -8,7 +8,7 @@ import { tokensRepo } from '@/modules/integrations/repository';
 
 export const generateMetadata = pageTitle('Integrasi');
 
-/** PRS-ARC-002 A4/C4: tokens that let other Prisma apps link documents and send departments (owner only). */
+/** PRS-ARC-002 A4/C4: tokens that let other HebatAI apps link documents and send departments (owner only). */
 export default async function IntegrationsPage() {
   const ctx = await requireTenantContext();
   const t = await getT();
@@ -19,9 +19,9 @@ export default async function IntegrationsPage() {
   const dateTime = new Intl.DateTimeFormat(t.intl, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
   return (
     <>
-      <PageHeader title={t('Integrasi')} description={t('Aplikasi Prisma lain terhubung ke sini dengan token: Prisma CRM, Procurement, dan HR dapat menautkan dokumen dari sini (pengguna hanya menemukan dokumen yang boleh mereka lihat di Prisma Documents), dan Prisma HR mengirim departemen.')} actions={<NewTokenButton />} />
+      <PageHeader title={t('Integrasi')} description={t('Aplikasi HebatAI lain terhubung ke sini dengan token: HebatAI CRM, Procurement, dan HR dapat menautkan dokumen dari sini (pengguna hanya menemukan dokumen yang boleh mereka lihat di HebatAI Documents), dan HebatAI HR mengirim departemen.')} actions={<NewTokenButton />} />
       <Card>
-        {tokens.length === 0 ? <EmptyState icon={KeyRound} title={t('Belum ada token integrasi')} description={t('Buat token, lalu tempelkan di aplikasi Prisma lain.')} action={<NewTokenButton />} /> : (
+        {tokens.length === 0 ? <EmptyState icon={KeyRound} title={t('Belum ada token integrasi')} description={t('Buat token, lalu tempelkan di aplikasi HebatAI lain.')} action={<NewTokenButton />} /> : (
           <Table>
             <THead><tr><TH>{t('Nama')}</TH><TH className="hidden md:table-cell">{t('Dibuat')}</TH><TH className="hidden sm:table-cell">{t('Terakhir dipakai')}</TH><TH className="text-right">{t('Status')}</TH></tr></THead>
             <TBody>

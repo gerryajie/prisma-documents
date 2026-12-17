@@ -1,7 +1,7 @@
 import type { Role } from '@/modules/shared/policy';
 
 /**
- * THE access policy of Prisma Documents (DMS-FR-012, DMS-NFR-003, DMS-D-010/011). Pure functions: the repository
+ * THE access policy of HebatAI Documents (DMS-FR-012, DMS-NFR-003, DMS-D-010/011). Pure functions: the repository
  * (`./repository.ts`) loads folders and grants, everything that decides "may this user see or do this" lives here,
  * and every list, page, preview, download, search, notification and AI call goes through it.
  */

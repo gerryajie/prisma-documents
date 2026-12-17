@@ -8,7 +8,7 @@
  *                                    SHA being built (one-shot; harmless to leave set) or '1' (remove afterwards)
  *   DEMO_OWNER_EMAIL / DEMO_OWNER_NAME (optional) -> real login for the demo owner, never committed
  *   SEED_DATASET=pcn -> EMPTIES EVERY TABLE first, then seeds the shared HebatAI demo world (scripts/pcn/shared.ts),
- *                       "Hebat AI", consistent with the other five Prisma apps
+ *                       "Hebat AI", consistent with the other five HebatAI apps
  * The demo password is read from the environment only; it is never printed, logged or committed.
  */
 import bcrypt from 'bcryptjs';

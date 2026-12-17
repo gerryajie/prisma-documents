@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-P-deploy: provision the non-personal `svc-documents` Gateway account and the Prisma Documents production API key
+P-deploy: provision the non-personal `svc-documents` Gateway account and the HebatAI Documents production API key
 (pattern of the CRM C12.4 script; D-032, ADR-0001). Run it yourself:  python3 scripts/provision-gateway-key.py
 - Admin email/password are asked interactively (password hidden) and are never stored or printed.
 - The svc-documents password and the API key are written ONLY to ~/.prisma-secrets/documents-production.env (mode 600).
@@ -42,7 +42,7 @@ def save_secrets(values):
     os.makedirs(os.path.dirname(SECRETS), mode=0o700, exist_ok=True)
     fd = os.open(SECRETS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w') as f:
-        f.write('# Prisma Documents production secrets. Move to a password manager, then delete this file.\n')
+        f.write('# HebatAI Documents production secrets. Move to a password manager, then delete this file.\n')
         for k, v in values.items(): f.write(f'{k}={v}\n')
 
 
@@ -66,7 +66,7 @@ if 'SVC_DOCUMENTS_PASSWORD' in stored:
     s, d = call('POST', '/auth/login', {'email': SVC_EMAIL, 'password': svc_pw}); print('svc-documents login (existing):', s)
 else:
     svc_pw = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(40))
-    s, d = call('POST', '/auth/register', {'email': SVC_EMAIL, 'password': svc_pw, 'fullName': 'Service Account - Prisma Documents'})
+    s, d = call('POST', '/auth/register', {'email': SVC_EMAIL, 'password': svc_pw, 'fullName': 'Service Account - HebatAI Documents'})
     print('svc-documents register:', s)
     if s == 201: save_secrets({'SVC_DOCUMENTS_EMAIL': SVC_EMAIL, 'SVC_DOCUMENTS_PASSWORD': svc_pw})
 if s not in (200, 201): die(f'svc-documents account unavailable ({s}): {d.get("error", {}).get("message")} (if it exists without a stored password, an admin must reset or remove it)')

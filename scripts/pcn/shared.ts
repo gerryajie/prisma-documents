@@ -1,5 +1,5 @@
 /**
- * HebatAI demo world (PRS-STR-005), IDENTICAL in all six Prisma apps (scripts/pcn/shared.ts). One FICTIONAL IT & security
+ * HebatAI demo world (PRS-STR-005), IDENTICAL in all six HebatAI apps (scripts/pcn/shared.ts). One FICTIONAL IT & security
  * integrator, "Hebat AI": it sells and installs servers, networks, CCTV and access control. The whole
  * business story is simulated once, deterministically, so every app seeds the same people, customers, deals, projects,
  * purchase requests, orders, receipts, stock documents and documents, with the same ids and numbers:
@@ -789,7 +789,7 @@ export function buildWorld(real: Date): PcnWorld {
     const waiting = recent.includes(gr);
     const at = gr.at + r.int(10, 40) * MIN;
     gr.stock = sdoc({ type: 'receipt', status: waiting ? 'submitted' : 'posted', wh: gr.order.wh, to: null, at, by: 'lestari', postedBy: waiting ? null : 'lestari', postedAt: waiting ? null : clampPast(at + r.int(30, 180) * MIN),
-      reference: [gr.order.number, gr.deliveryNote].join(' / ').slice(0, 80), partner: gr.order.vendor.name, notes: `Prisma Procurement ${gr.number}`, reason: null,
+      reference: [gr.order.number, gr.deliveryNote].join(' / ').slice(0, 80), partner: gr.order.vendor.name, notes: `HebatAI Procurement ${gr.number}`, reason: null,
       lines: lines.map((l) => ({ sku: l.sku, quantity: l.accepted, unitCost: gr.order.lines.find((x) => x.id === l.orderLineId)!.unitPrice })), sourceKey: `procurement:${gr.id}` });
   }
   // Goods of won deals: a goods issue from the deal's warehouse; the last two are still waiting in Inventory.
@@ -799,7 +799,7 @@ export function buildWorld(real: Date): PcnWorld {
     const at = d.closedAt! + 10 * MIN;
     d.issue = sdoc({ type: 'issue', status: waiting ? (i === won.length - 1 ? 'draft' : 'submitted') : 'posted', wh: d.warehouse!, to: null, at, by: 'lestari',
       postedBy: waiting ? null : 'lestari', postedAt: waiting ? null : clampPast(at + r.int(1, 3) * DAY), reference: `Deal CRM: ${d.title}`.slice(0, 80), partner: d.company.name,
-      notes: 'Prisma CRM', reason: null, lines: d.items.map((x) => ({ sku: x.sku, quantity: x.quantity })), sourceKey: `crm:${d.id}` });
+      notes: 'HebatAI CRM', reason: null, lines: d.items.map((x) => ({ sku: x.sku, quantity: x.quantity })), sourceKey: `crm:${d.id}` });
   });
   // Adjustments, a stock count and a rejected transfer.
   sdoc({ type: 'adjustment', status: 'posted', wh: 'jkt', to: null, at: ago(64), by: 'lestari', postedBy: 'lestari', postedAt: ago(64) + HOUR, reference: null, partner: null, reason: 'damaged', notes: 'Kamera jatuh saat bongkar muat', lines: [{ sku: 'CCTV-IP4-DOME', quantity: -2 }], sourceKey: null });
@@ -856,7 +856,7 @@ export function buildWorld(real: Date): PcnWorld {
     d.number = `${sPrefix[d.type]}-${year}-${String(n).padStart(4, '0')}`;
   }
 
-  // ---- documents (Prisma Documents): 50, linked from CRM, Procurement and HR -------------------------------------
+  // ---- documents (HebatAI Documents): 50, linked from CRM, Procurement and HR -------------------------------------
   const documents: DmsDoc[] = [];
   const docSpecs: Omit<DmsDoc, 'id' | 'number'>[] = [];
   for (const d of won) {

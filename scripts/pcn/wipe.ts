@@ -1,6 +1,6 @@
 /**
  * Empties every application table (schema `public`) before the HebatAI demo dataset is inserted; the migration journal
- * (schema `drizzle`) is kept. Identical in all six Prisma apps (scripts/pcn/wipe.ts). Destructive by design: only
+ * (schema `drizzle`) is kept. Identical in all six HebatAI apps (scripts/pcn/wipe.ts). Destructive by design: only
  * used by `scripts/seed.ts` when SEED_DATASET=pcn, which the Product Owner approved for the demo deployments.
  */
 import { sql } from 'drizzle-orm';

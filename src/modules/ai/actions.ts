@@ -8,7 +8,7 @@ import { translateError } from '@/modules/shared/form-state';
 import { AppError } from '@/modules/shared/policy';
 import { suggestMetadata, summarizeChanges, summarizeDocument, type AiAnswer, type MetadataSuggestion } from './service';
 
-/** The model name is never sent to the browser: the UI always says "Prisma AI Assistant" (D-035). */
+/** The model name is never sent to the browser: the UI always says "HebatAI Assistant" (D-035). */
 export type AiActionResult = { ok: true; content: string; sources: { n: number; text: string }[] } | { ok: false; error: string };
 
 const id = z.uuid();

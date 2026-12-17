@@ -19,7 +19,7 @@ export default async function DepartmentsPage() {
   const newButton = <NewDepartmentButton />;
   return (
     <>
-      <PageHeader title={t('Departemen')} description={t('Unit kerja yang menerima hak akses folder. Bila Prisma HR terhubung, departemennya ikut tersinkron otomatis.')} actions={newButton} />
+      <PageHeader title={t('Departemen')} description={t('Unit kerja yang menerima hak akses folder. Bila HebatAI HR terhubung, departemennya ikut tersinkron otomatis.')} actions={newButton} />
       <Card>
         {rows.length === 0 ? <EmptyState icon={Network} title={t('Belum ada departemen')} description={t('Buat departemen agar akses folder bisa diberikan per unit kerja.')} action={newButton} /> : (
           <Table>
@@ -28,7 +28,7 @@ export default async function DepartmentsPage() {
             <TBody>
               {rows.map((r) => (
                 <TR key={r.id}>
-                  <TD className="font-medium">{r.name}{r.fromHr && <Badge tone="neutral" className="ml-2 text-[11px]" data-testid="from-hr">{t('Dari Prisma HR')}</Badge>}</TD>
+                  <TD className="font-medium">{r.name}{r.fromHr && <Badge tone="neutral" className="ml-2 text-[11px]" data-testid="from-hr">{t('Dari HebatAI HR')}</Badge>}</TD>
                   <TD className="tabular text-right">{t.num(r.userCount)}</TD>
                   <TD className="tabular hidden text-right sm:table-cell">{t.num(r.folderCount)}</TD>
                   <TD><DepartmentRowActions id={r.id} initial={{ name: r.name }} /></TD>

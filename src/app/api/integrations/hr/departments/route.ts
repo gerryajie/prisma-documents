@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { receiveHrDepartments } from '@/modules/integrations/repository';
 
-/** PRS-ARC-002 A4: Prisma HR sends its departments (full snapshot). */
+/** PRS-ARC-002 A4: HebatAI HR sends its departments (full snapshot). */
 export async function POST(request: Request) {
   const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
   let payload: unknown;

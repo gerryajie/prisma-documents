@@ -1,7 +1,7 @@
 /**
  * Documents rows of the HebatAI demo world (scripts/pcn/shared.ts): the 50 documents of "Hebat AI" —
- * customer contracts of won Prisma CRM deals, signed POs of Prisma Procurement, employee contracts of Prisma HR, SOPs,
- * policies, permits and templates — with the same ids and numbers the other apps link to. Departments mirror Prisma HR
+ * customer contracts of won HebatAI CRM deals, signed POs of HebatAI Procurement, employee contracts of HebatAI HR, SOPs,
+ * policies, permits and templates — with the same ids and numbers the other apps link to. Departments mirror HebatAI HR
  * (`hr-department:<id>`). Generated PDF files, versions through the review workflow, tags, followers, notifications and
  * an audit trail. Adapted from `scripts/demo-data.ts`. No database or storage access here.
  */

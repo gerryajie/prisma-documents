@@ -1,5 +1,5 @@
 /**
- * Minimal stand-in for the Prisma AI Gateway contract used by Prisma apps (E2E/local only; never deployed).
+ * Minimal stand-in for the HebatAI Gateway contract used by HebatAI apps (E2E/local only; never deployed).
  *   node scripts/mock-ai-gateway.mjs [port=3199]
  *   AI_GATEWAY_URL=http://localhost:3199 AI_GATEWAY_API_KEY=mock pnpm start -p 3111
  * Implements POST /api/v1/applications/:appId/tenants and POST /api/v1/ai/chat, and rejects requests that do not
@@ -35,14 +35,14 @@ createServer((req, res) => {
         model: { id: '00000000-0000-4000-8000-000000000003', modelId: 'mock', name: 'Mock Model', provider: 'mock' },
         usedFallback: false, usage: { inputTokens: null, outputTokens: null, estimatedCost: null, latencyMs: 5 }, citations: [],
       });
-      // Prisma Documents metadata proposal (DMS-AI-003): a JSON object with the first listed category.
+      // HebatAI Documents metadata proposal (DMS-AI-003): a JSON object with the first listed category.
       if (message.includes('Balas HANYA dengan satu objek JSON')) {
         const file = message.match(/^Nama file: (.*?) · /m)?.[1] ?? 'dokumen';
         const code = message.match(/^Kategori: ([A-Z0-9-]+) = /m)?.[1] ?? null;
         return reply(JSON.stringify({ title: `Mock ${file.replace(/\.[^.]+$/, '')}`, categoryCode: code, tags: ['mock', 'uji'], effectiveDate: null, expiryDate: null,
           description: 'Deskripsi tiruan dari mock gateway.' }));
       }
-      // Numbered sections ([§n], Prisma Documents): cite the first and last one sent so the app can show its sources.
+      // Numbered sections ([§n], HebatAI Documents): cite the first and last one sent so the app can show its sources.
       const cited = [...new Set([...message.matchAll(/^\[§(\d+)\] /gm)].map((m) => m[1]))];
       const refs = cited.length ? ` [${[cited[0], cited.at(-1)].filter((v, i, a) => a.indexOf(v) === i).map((n) => `§${n}`).join(', ')}]` : '';
       const question = String(body.message).match(/<pertanyaan>\n([\s\S]*?)\n<\/pertanyaan>/)?.[1];

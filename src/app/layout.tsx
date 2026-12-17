@@ -11,8 +11,8 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return {
-    title: { default: 'Prisma Documents', template: '%s · Prisma Documents' },
-    description: t('Prisma Documents by Hebat AI: simpan, cari, setujui, dan kendalikan versi dokumen perusahaan dengan bantuan AI.'),
+    title: { default: 'HebatAI Documents', template: '%s · HebatAI Documents' },
+    description: t('HebatAI Documents: simpan, cari, setujui, dan kendalikan versi dokumen perusahaan dengan bantuan AI.'),
     robots: { index: false, follow: false },
   };
 }

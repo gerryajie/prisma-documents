@@ -16,7 +16,7 @@ const assertOwner = (ctx: TenantContext) => {
 };
 
 /**
- * Integration tokens (PRS-ARC-002, same pattern as D-038/D-042). The owner creates one per connected Prisma app; the raw
+ * Integration tokens (PRS-ARC-002, same pattern as D-038/D-042). The owner creates one per connected HebatAI app; the raw
  * value is shown once and only its SHA-256 hash is stored. `resolve` is the only lookup by token and never returns revoked tokens.
  */
 export function tokensRepo(db: Database = getDb()) {
@@ -71,7 +71,7 @@ const invalidPayload = (e: z.ZodError) => ({ status: 400, body: { error: 'invali
 const searchQuery = z.object({ q: z.string().trim().max(120).default(''), asEmail: z.email().max(200).transform((v) => v.toLowerCase()), limit: z.number().int().min(1).max(20).default(10) });
 
 /**
- * PRS-ARC-002 C4: another Prisma app (CRM, Procurement, HR) searches documents to link, on behalf of its signed-in user.
+ * PRS-ARC-002 C4: another HebatAI app (CRM, Procurement, HR) searches documents to link, on behalf of its signed-in user.
  * The user is matched by email to an active Documents user of the token's organisation, and the search runs with
  * that user's access (the same rules as the Documents search page). Without an account here: no results.
  */
@@ -95,7 +95,7 @@ export async function integrationSearch(bearer: string | null, payload: unknown,
 const departmentsSnapshot = z.object({ departments: z.array(z.object({ ref: z.uuid(), name: z.string().trim().min(1).max(120) })).max(2000) });
 
 /**
- * PRS-ARC-002 A4: departments from Prisma HR (full snapshot). Matched by HR id, then by name (a local department with
+ * PRS-ARC-002 A4: departments from HebatAI HR (full snapshot). Matched by HR id, then by name (a local department with
  * the same name is linked); renamed here when renamed in HR. A department HR no longer has is deleted when unused,
  * otherwise kept as a local department.
  */
@@ -143,7 +143,7 @@ export async function receiveHrDepartments(bearer: string | null, payload: unkno
       if (inUse.rows.length) { await tx.update(departments).set({ sourceKey: null }).where(eq(departments.id, d.id)); counts.detached++; }
       else { await tx.delete(departments).where(eq(departments.id, d.id)); counts.removed++; }
     }
-    if (Object.values(counts).some((n) => n > 0)) await audit(tx, ctx, 'department.sync', 'org', null, { source: 'Prisma HR', ...counts });
+    if (Object.values(counts).some((n) => n > 0)) await audit(tx, ctx, 'department.sync', 'org', null, { source: 'HebatAI HR', ...counts });
   });
   return { status: 200, body: counts };
 }

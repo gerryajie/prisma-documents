@@ -1,11 +1,11 @@
-# TASKS: Prisma Documents (app #6, D-045)
+# TASKS: HebatAI Documents (app #6, D-045)
 
 Legend: `[ ]` pending · `[x]` completed · `[!]` blocked
 Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-PRD-DMS-001 v0.6; DMS-Q-001..004 answered 2026-12-05). Template: ADR-0002, copied from `prisma-hr` (DMS-D-001).
 
 ## D0: Scaffold from the HR template
 - [x] D0.1 2026-12-05: tracked HR files copied (no secrets); HR domain, pages, tests and migrations removed (DMS-D-001).
-- [x] D0.2 Renamed: package, branding "Prisma Documents" with the slate badge (DMS-D-004, icons via `make-app-icons.py documents`), cookies `dms_session`/`dms_locale`, Gateway app id `document-management`, roles "Admin"/"Manajer"/"Staf", local DBs `prisma_documents(_test)`, port 3111, provisioning script for `svc-documents` writing to `documents-production.env` (DMS-D-003).
+- [x] D0.2 Renamed: package, branding "HebatAI Documents" with the slate badge (DMS-D-004, icons via `make-app-icons.py documents`), cookies `dms_session`/`dms_locale`, Gateway app id `document-management`, roles "Admin"/"Manajer"/"Staf", local DBs `prisma_documents(_test)`, port 3111, provisioning script for `svc-documents` writing to `documents-production.env` (DMS-D-003).
 - [x] D0.3 Schema (`src/db/schema.ts`, migration 0000): tenant settings (max file size, storage quota), departments, users with department, folders (tree, depth ≤ 5, department owner), folder grants (department or user; Lihat/Kontribusi/Kelola), categories (code), document counters, documents (number, metadata, confidentiality, effective/expiry dates, current version, archive, trash), document versions (status flow, sha256, storage key under the tenant prefix, one open version, no self-decision), extracted texts with a generated Indonesian + English `tsvector`, document grants, tags, followers, notifications, audit (DMS-D-005, DMS-D-006).
 - [x] D0.4 Organisation master data reused from the template and adapted: departments (blocked delete when used), categories with the eight PRD defaults created at registration (DMS-FR-006), settings for max file size and quota (DMS-FR-026); admin-only pages; audit labels and descriptions for DMS actions; notification kinds; DMS copy on the sign-in side panel; placeholder dashboard; 92 strings translated (EN, 中文).
 - [x] D0.5 Gates: typecheck, lint, 36 tests (incl. new tenant-integrity suite with case-insensitive names and FTS stems), build, E2E 14/14 (auth, i18n, users, staff restrictions, departments, categories, settings, audit, mobile, dark).
@@ -48,7 +48,7 @@ Spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-
 ## D8: Audit
 - [x] D8.1 Audit log per document and organisation-wide for every upload, version, metadata, access, decision, preview, download and deletion (DMS-FR-024)
 
-## D9: AI via the Prisma AI Gateway
+## D9: AI via the HebatAI Gateway
 - [x] D9.1 Summary and questions about one document with quoted sources; never for Rahasia documents (DMS-AI-001/002, DMS-Q-001)
 - [x] D9.2 Metadata suggestions on upload, change summary between versions, questions over accessible metadata (DMS-AI-003..005)
 

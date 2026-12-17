@@ -2,7 +2,7 @@ import 'server-only';
 import { msg } from '@/i18n/translate';
 
 /*
- * Prisma AI Gateway client (D-005: all AI goes through the Gateway; ADR-0001 tenant context).
+ * HebatAI Gateway client (D-005: all AI goes through the Gateway; ADR-0001 tenant context).
  * Server-only: the API key never reaches the browser. Never throws to callers: every failure becomes
  * `{ ok: false, reason }` so the UI can degrade gracefully. Never logs prompts, responses or the key.
  */
@@ -74,9 +74,9 @@ export async function chat(config: AiConfig, input: { tenantId: string; userId: 
 /** User-facing message per failure reason (Indonesian source, translated in the action; never includes Gateway internals). */
 export const AI_FAILURE_MESSAGE: Record<AiFailure, string> = {
   not_configured: msg('Fitur AI belum dikonfigurasi untuk lingkungan ini.'),
-  gateway_not_ready: msg('Integrasi AI untuk aplikasi ini belum diaktifkan di Prisma AI Gateway. Hubungi administrator.'),
-  tenant_unavailable: msg('Organisasi Anda belum aktif di Prisma AI Gateway. Coba lagi beberapa saat lagi.'),
-  unauthorized: msg('Akses ke Prisma AI Gateway ditolak. Hubungi administrator.'),
+  gateway_not_ready: msg('Integrasi AI untuk aplikasi ini belum diaktifkan di HebatAI Gateway. Hubungi administrator.'),
+  tenant_unavailable: msg('Organisasi Anda belum aktif di HebatAI Gateway. Coba lagi beberapa saat lagi.'),
+  unauthorized: msg('Akses ke HebatAI Gateway ditolak. Hubungi administrator.'),
   rate_limited: msg('Terlalu banyak permintaan AI. Coba lagi sebentar lagi.'),
   timeout: msg('AI terlalu lama merespons. Coba lagi.'),
   unavailable: msg('Layanan AI sedang tidak tersedia. Coba lagi nanti.'),

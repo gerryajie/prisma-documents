@@ -1,6 +1,6 @@
-# Prisma Documents
+# HebatAI Documents
 
-Prisma Documents by Hebat AI is the sixth and last application of the Prisma ecosystem (D-045). It is a document management system: folders with department and user access, automatic document numbers per category, version history with a single-reviewer approval flow (Draf → Ditinjau → Berlaku / Ditolak), full-text search in Indonesian and English, expiry reminders, trash and archive, and a complete audit trail of uploads, previews and downloads. AI (summaries and questions about one document) runs through the Prisma AI Gateway.
+HebatAI Documents is the sixth and last application of the HebatAI ecosystem (D-045). It is a document management system: folders with department and user access, automatic document numbers per category, version history with a single-reviewer approval flow (Draf → Ditinjau → Berlaku / Ditolak), full-text search in Indonesian and English, expiry reminders, trash and archive, and a complete audit trail of uploads, previews and downloads. AI (summaries and questions about one document) runs through the HebatAI Gateway.
 
 - Product spec: `../prisma-platform/docs/04-product-prds/document-management/PRD.md` (PRS-PRD-DMS-001)
 - Architecture: `../prisma-platform/docs/02-architecture/ADR/ADR-0002-application-template.md` (template: `prisma-hr`, DMS-D-001)
@@ -24,7 +24,7 @@ pnpm dev -p 3111                  # http://localhost:3111
 
 Files: without `BLOB_READ_WRITE_TOKEN` uploads are stored in `.storage/` (gitignored; `LOCAL_STORAGE_DIR` to change it). Production uses the private Blob store; on Vercel the local driver refuses to run.
 
-Local ports used across the Prisma apps: CRM and Inventory 3107, Procurement 3108, Projects 3109, HR 3110, Documents 3111, mock AI Gateway 3199.
+Local ports used across the HebatAI apps: CRM and Inventory 3107, Procurement 3108, Projects 3109, HR 3110, Documents 3111, mock AI Gateway 3199.
 
 ## Quality gates
 ```bash

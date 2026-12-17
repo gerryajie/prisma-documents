@@ -2,7 +2,7 @@
   "name": "prisma-documents",
   "version": "0.1.0",
   "private": true,
-  "description": "Prisma Documents by Hebat AI: employees, GPS attendance, leave approval and payroll preview",
+  "description": "HebatAI Documents: employees, GPS attendance, leave approval and payroll preview",
   "engines": {
     "node": ">=22"
   },

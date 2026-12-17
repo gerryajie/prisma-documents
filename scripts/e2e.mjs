@@ -1,5 +1,5 @@
 /**
- * Browser E2E smoke for Prisma Documents (auth, shell, responsive, dark mode).
+ * Browser E2E smoke for HebatAI Documents (auth, shell, responsive, dark mode).
  *   pnpm build && PORT=3111 pnpm start   # in another terminal
  *   CHROME=/usr/bin/google-chrome node scripts/e2e.mjs [screenshotDir]
  * Uses throwaway accounts (e2e-<timestamp>@example.test) in the configured database.

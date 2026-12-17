@@ -105,7 +105,7 @@ const COMMON_RULES = [
   '- Format teks biasa. Gunakan poin dengan tanda "- " bila perlu. Tanpa heading markdown, tanpa tabel.',
 ];
 const CITE = '- Setiap poin atau jawaban yang berasal dari isi dokumen diakhiri rujukan bagiannya, misalnya [§3] atau [§3, §7]. Hanya rujuk nomor bagian yang ada di data.';
-const ROLE = 'Anda adalah Prisma AI Assistant di aplikasi Prisma Documents (manajemen dokumen perusahaan).';
+const ROLE = 'Anda adalah HebatAI Assistant di aplikasi HebatAI Documents (manajemen dokumen perusahaan).';
 
 /** DMS-AI-001: summary of one document version. */
 export function buildSummaryPrompt(data: string, locale: Locale = 'id'): string {

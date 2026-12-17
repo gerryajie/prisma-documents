@@ -1,5 +1,5 @@
 /**
- * The documents of the Prisma Documents demo (DMS-FR-023): folders, and per document its category, confidentiality,
+ * The documents of the HebatAI Documents demo (DMS-FR-023): folders, and per document its category, confidentiality,
  * people, life story (versions and decisions) and text. FICTIONAL content for the fictional distributor
  * "PT Nusantara Niaga Distribusi". Text stays ASCII so the generated PDFs need no embedded font.
  */
@@ -99,7 +99,7 @@ export const DOCS: DocSpec[] = [
   { folder: 'kbj', cat: 'KBJ', title: 'Kebijakan Cuti dan Izin', by: 'admin', story: 'ok3', ago: 280, format: 'docx', tags: ['cuti', 'sdm'], followers: ['agus', 'rina'],
     body: [
       'Setiap karyawan tetap berhak atas cuti tahunan 12 hari kerja setelah bekerja 12 bulan berturut-turut.',
-      'Permohonan cuti diajukan paling lambat 7 hari kerja sebelumnya melalui aplikasi Prisma HR dan disetujui atasan langsung.',
+      'Permohonan cuti diajukan paling lambat 7 hari kerja sebelumnya melalui aplikasi HebatAI HR dan disetujui atasan langsung.',
       'Cuti sakit lebih dari 2 hari wajib disertai surat keterangan dokter. Cuti melahirkan diberikan 3 bulan sesuai undang-undang.',
       'Sisa cuti tahunan dapat dibawa ke tahun berikutnya paling banyak 6 hari dan hangus pada 30 Juni.',
     ],
@@ -117,9 +117,9 @@ export const DOCS: DocSpec[] = [
     changes: [{ note: 'Usulan kenaikan batas penginapan', add: 'Batas biaya penginapan untuk Jakarta dan Surabaya dinaikkan menjadi Rp 900.000 per malam mulai 1 Januari 2027.' }] },
   { folder: 'kbj', cat: 'KBJ', title: 'Kebijakan Keamanan Informasi dan Penggunaan Perangkat', by: 'admin', story: 'ok', ago: 210, tags: ['keamanan informasi', 'it'],
     body: [
-      'Kebijakan ini mengatur penggunaan laptop, ponsel kantor, email, dan aplikasi Prisma oleh seluruh karyawan.',
+      'Kebijakan ini mengatur penggunaan laptop, ponsel kantor, email, dan aplikasi HebatAI oleh seluruh karyawan.',
       'Kata sandi minimal 12 karakter, tidak boleh dibagikan, dan wajib diganti bila diduga bocor. Akun yang tidak aktif selama 90 hari dinonaktifkan.',
-      'Dokumen berklasifikasi Rahasia hanya disimpan di Prisma Documents dan tidak boleh dikirim melalui aplikasi pesan pribadi.',
+      'Dokumen berklasifikasi Rahasia hanya disimpan di HebatAI Documents dan tidak boleh dikirim melalui aplikasi pesan pribadi.',
       'Kehilangan perangkat kantor wajib dilaporkan ke bagian Umum dalam 1 x 24 jam agar akses dapat diblokir.',
     ] },
   { folder: 'kbj', cat: 'KBJ', title: 'Kebijakan Anti Gratifikasi', by: 'fitri', story: 'review', ago: 6, tags: ['gratifikasi', 'kepatuhan'],
@@ -132,7 +132,7 @@ export const DOCS: DocSpec[] = [
     rejectNote: 'Kuota hari kerja jarak jauh perlu persetujuan Direksi dulu. Tambahkan juga ketentuan keamanan perangkat.',
     body: [
       'Karyawan yang tugasnya tidak memerlukan kehadiran fisik dapat bekerja dari rumah paling banyak 2 hari per minggu.',
-      'Jadwal kerja jarak jauh disepakati dengan atasan langsung setiap awal bulan dan dicatat di Prisma HR.',
+      'Jadwal kerja jarak jauh disepakati dengan atasan langsung setiap awal bulan dan dicatat di HebatAI HR.',
       'Karyawan wajib dapat dihubungi selama jam kerja dan hadir di kantor bila diminta untuk rapat atau audit.',
     ] },
   { folder: 'kbj', cat: 'KBJ', title: 'Kebijakan Lembur 2024', by: 'admin', story: 'ok', ago: 400, archived: 150, tags: ['lembur', 'sdm'],
@@ -142,7 +142,7 @@ export const DOCS: DocSpec[] = [
     ] },
   { folder: 'kbj', cat: 'KBJ', title: 'Kebijakan Lembur', by: 'admin', story: 'ok', ago: 155, tags: ['lembur', 'sdm'],
     body: [
-      'Lembur dilakukan atas perintah tertulis atasan melalui Prisma HR dan paling banyak 4 jam per hari serta 18 jam per minggu sesuai PP 35 Tahun 2021.',
+      'Lembur dilakukan atas perintah tertulis atasan melalui HebatAI HR dan paling banyak 4 jam per hari serta 18 jam per minggu sesuai PP 35 Tahun 2021.',
       'Upah lembur jam pertama 1,5 kali upah sejam dan jam berikutnya 2 kali upah sejam. Lembur hari libur mengikuti tabel pada lampiran.',
       'Staf gudang yang lembur lebih dari 3 jam mendapat makan malam yang disediakan Perusahaan.',
     ] },
@@ -221,7 +221,7 @@ export const DOCS: DocSpec[] = [
     body: distribution('PT Cahaya Niaga Utama', 'Bogor', 'Rp 750.000.000', 1, 30) },
   { folder: 'sopjual', cat: 'SOP', title: 'SOP Proses Order hingga Pengiriman', by: 'hendra', story: 'ok2', ago: 270, tags: ['order', 'pengiriman'], followers: ['lestari'],
     body: [
-      'Pesanan pelanggan dicatat di Prisma CRM dan diteruskan ke gudang paling lambat pukul 14.00 untuk pengiriman hari berikutnya.',
+      'Pesanan pelanggan dicatat di HebatAI CRM dan diteruskan ke gudang paling lambat pukul 14.00 untuk pengiriman hari berikutnya.',
       'Gudang menyiapkan barang, membuat surat jalan, dan mengonfirmasi jadwal kirim kepada pelanggan.',
       'Pesanan di atas batas kredit ditahan sampai disetujui Manajer Keuangan.',
     ],
@@ -247,7 +247,7 @@ export const DOCS: DocSpec[] = [
   { folder: 'sopgdg', cat: 'SOP', title: 'SOP Penerimaan Barang', by: 'lestari', story: 'ok2+draft', ago: 320, tags: ['penerimaan', 'qc'], followers: ['rina', 'hendra'],
     body: [
       'Barang dari pemasok diterima di dok penerimaan Gudang Jakarta pukul 08.00-15.00 WIB dengan surat jalan dan salinan pesanan pembelian.',
-      'Staf gudang mencocokkan jumlah dan kondisi barang dengan surat jalan, lalu mencatat penerimaan di Prisma Inventory.',
+      'Staf gudang mencocokkan jumlah dan kondisi barang dengan surat jalan, lalu mencatat penerimaan di HebatAI Inventory.',
       'Petugas QC memeriksa kualitas setiap penerimaan dalam 24 jam. Barang yang tidak lolos QC dipisahkan di area karantina.',
       'Berita acara penerimaan ditandatangani staf gudang dan sopir pemasok, salinannya dikirim ke Keuangan.',
     ],
@@ -258,7 +258,7 @@ export const DOCS: DocSpec[] = [
   { folder: 'sopgdg', cat: 'SOP', title: 'SOP Pengeluaran Barang (FEFO)', by: 'lestari', story: 'ok', ago: 290, tags: ['pengeluaran', 'fefo'],
     body: [
       'Barang dikeluarkan dengan prinsip First Expired First Out (FEFO): barang dengan tanggal kedaluwarsa terdekat dikeluarkan lebih dulu.',
-      'Picking list dicetak dari Prisma Inventory dan diparaf staf yang mengambil barang.',
+      'Picking list dicetak dari HebatAI Inventory dan diparaf staf yang mengambil barang.',
       'Barang dengan sisa umur simpan kurang dari 3 bulan tidak dikirim ke pelanggan swalayan.',
     ] },
   { folder: 'sopgdg', cat: 'SOP', title: 'SOP Stock Opname', by: 'lestari', story: 'ok2', ago: 260, tags: ['stock opname', 'persediaan'],

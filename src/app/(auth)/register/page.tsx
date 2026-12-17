@@ -22,7 +22,7 @@ export default async function RegisterPage() {
   );
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t('Mulai dengan Prisma Documents')}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{t('Mulai dengan HebatAI Documents')}</h1>
       <p className="mb-8 mt-1.5 text-sm text-muted">{t('Daftarkan organisasi Anda. Anda akan menjadi pemilik akun.')}</p>
       <RegisterForm needsCode={registration.needsCode} />
     </>

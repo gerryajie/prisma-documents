@@ -35,7 +35,7 @@ export default async function LoginPage({ searchParams }: Props) {
     return (
       <>
         <h1 className="text-2xl font-semibold tracking-tight">{t('Selamat datang kembali')}</h1>
-        <p className="mb-8 mt-1.5 text-sm text-muted">{t('Masuk ke Prisma Documents dengan Akun HebatAI Anda.')}</p>
+        <p className="mb-8 mt-1.5 text-sm text-muted">{t('Masuk ke HebatAI Documents dengan Akun HebatAI Anda.')}</p>
         <div className="space-y-4">
           {alert}
           <a href="/auth/sso" className={buttonVariants({ size: 'lg', className: 'w-full' })}>{t('Masuk dengan Akun HebatAI')}</a>
@@ -50,7 +50,7 @@ export default async function LoginPage({ searchParams }: Props) {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">{t('Selamat datang kembali')}</h1>
-      <p className="mb-8 mt-1.5 text-sm text-muted">{t('Masuk ke Prisma Documents untuk melanjutkan.')}</p>
+      <p className="mb-8 mt-1.5 text-sm text-muted">{t('Masuk ke HebatAI Documents untuk melanjutkan.')}</p>
       {alert && <div className="mb-4">{alert}</div>}
       <LoginForm canRegister={registration.open} />
       {mode === 'hybrid' && (

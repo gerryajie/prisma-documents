@@ -4,7 +4,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 /*
- * Prisma Documents schema (PRS-PRD-DMS-001 §10, ADR-0002 §2).
+ * HebatAI Documents schema (PRS-PRD-DMS-001 §10, ADR-0002 §2).
  * Tenant isolation at the database layer: every business table has tenant_id NOT NULL, and every reference
  * between tenant tables is a COMPOSITE foreign key (tenant_id, x_id) -> parent(tenant_id, id), so a row can
  * never point at another tenant's row even if application code has a bug.
@@ -34,7 +34,7 @@ export const notificationKind = pgEnum('notification_kind', [
 export const tenants = pgTable('tenants', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
-  /** Set once the tenant is registered in the Prisma AI Gateway (ADR-0001); null = not yet registered. */
+  /** Set once the tenant is registered in the HebatAI Gateway (ADR-0001); null = not yet registered. */
   aiRegisteredAt: timestamp('ai_registered_at', { withTimezone: true }),
   /** DMS-FR-026: upload limit per file and storage quota for the organisation. */
   maxFileMb: smallint('max_file_mb').notNull().default(25),
@@ -53,7 +53,7 @@ export const departments = pgTable('departments', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
-  /** PRS-ARC-002 A4: `hr-department:<id>` when the department mirrors one in Prisma HR (renamed there, not here); null = local. */
+  /** PRS-ARC-002 A4: `hr-department:<id>` when the department mirrors one in HebatAI HR (renamed there, not here); null = local. */
   sourceKey: text('source_key'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -365,7 +365,7 @@ export const auditEvents = pgTable('audit_events', {
 }, (t) => [index('idx_audit_tenant_time').on(t.tenantId, t.createdAt), index('idx_audit_entity').on(t.tenantId, t.entityType, t.entityId)]);
 
 /**
- * PRS-ARC-002 A4/C4: per-tenant tokens other Prisma apps use to search documents (on behalf of a signed-in user) and to
+ * PRS-ARC-002 A4/C4: per-tenant tokens other HebatAI apps use to search documents (on behalf of a signed-in user) and to
  * send departments. Hash only; the raw token is shown once.
  */
 export const integrationTokens = pgTable('integration_tokens', {

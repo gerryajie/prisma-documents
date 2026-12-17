@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { integrationSearch } from '@/modules/integrations/repository';
 
-/** PRS-ARC-002 C4: another Prisma app searches documents to link, on behalf of its signed-in user (by email). */
+/** PRS-ARC-002 C4: another HebatAI app searches documents to link, on behalf of its signed-in user (by email). */
 export async function POST(request: Request) {
   const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
   let payload: unknown;

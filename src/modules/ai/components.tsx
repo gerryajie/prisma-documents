@@ -140,7 +140,7 @@ export function AiChat({ target, enabled, title, intro, suggestions, placeholder
               <div className="min-w-0 max-w-[90%]">
                 <p data-testid="ai-chat-answer" className="whitespace-pre-wrap text-sm leading-relaxed">{m.content}</p>
                 <Sources sources={m.sources} />
-                <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted"><span>{t('Prisma AI Assistant · bisa keliru')}</span><CopyButton text={m.content} /></div>
+                <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted"><span>{t('HebatAI Assistant · bisa keliru')}</span><CopyButton text={m.content} /></div>
               </div>
             )}
           </div>
@@ -193,7 +193,7 @@ function AiOutput({ ai, label }: { ai: ReturnType<typeof useAiRun>; label: strin
             <p data-testid="ai-output" className="whitespace-pre-wrap text-sm leading-relaxed">{result.content}</p>
             <Sources sources={result.sources} />
           </div>
-          <p className="border-t px-4 py-2 text-[11px] text-muted">{t('Dibuat oleh Prisma AI Assistant. Bisa keliru: periksa dengan dokumennya sebelum dipakai.')}</p>
+          <p className="border-t px-4 py-2 text-[11px] text-muted">{t('Dibuat oleh HebatAI Assistant. Bisa keliru: periksa dengan dokumennya sebelum dipakai.')}</p>
         </div>
       )}
     </div>
@@ -213,7 +213,7 @@ export function DocumentAiPanel({ documentId, versionId, versionNo, enabled, blo
   return (
     <Card data-testid="document-ai">
       <CardHeader className="items-center">
-        <CardTitle className="flex items-center gap-2"><Sparkles className="size-4 text-ember-600 dark:text-ember-400" aria-hidden="true" /> Prisma AI Assistant</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Sparkles className="size-4 text-ember-600 dark:text-ember-400" aria-hidden="true" /> HebatAI Assistant</CardTitle>
         {!off && <Button type="button" variant="outline" onClick={summary.run} disabled={summary.pending} data-testid="ai-summarize"><Wand2 /> {t('Ringkas versi {v}', { v: versionNo })}</Button>}
       </CardHeader>
       {off ? (
@@ -246,7 +246,7 @@ export function ChangeSummaryCard({ documentId, aId, bId, from, to, enabled, blo
         <div>
           <CardTitle className="flex items-center gap-2"><Sparkles className="size-4 text-ember-600 dark:text-ember-400" aria-hidden="true" /> {t('Ringkasan perubahan')}</CardTitle>
           <p className="mt-0.5 text-[13px] text-muted">{blocked ? t('Dokumen Rahasia tidak pernah dikirim ke AI.') : enabled
-            ? t('Prisma AI Assistant menjelaskan perbedaan versi {a} dan {b} dalam bahasa biasa.', { a: from, b: to }) : t('Fitur AI belum dikonfigurasi untuk lingkungan ini.')}</p>
+            ? t('HebatAI Assistant menjelaskan perbedaan versi {a} dan {b} dalam bahasa biasa.', { a: from, b: to }) : t('Fitur AI belum dikonfigurasi untuk lingkungan ini.')}</p>
         </div>
         {enabled && !blocked && <Button type="button" variant="outline" onClick={ai.run} disabled={ai.pending} data-testid="ai-changes"><Wand2 /> {t('Ringkas perubahan')}</Button>}
       </CardHeader>
@@ -271,7 +271,7 @@ export function SuggestMetadataButton({ input, onApply, confidential }: {
         const res = await suggestMetadataAction(input());
         if (!res.ok) { setMessage({ ok: false, text: res.error }); return; }
         onApply(res.value);
-        setMessage({ ok: true, text: t('Usulan Prisma AI Assistant diisikan. Periksa dan ubah bila perlu sebelum menyimpan.') });
+        setMessage({ ok: true, text: t('Usulan HebatAI Assistant diisikan. Periksa dan ubah bila perlu sebelum menyimpan.') });
       })}><Sparkles /> {t('Usulkan metadata dengan AI')}</Button>
       {pending && slow && <span className="text-xs text-muted">{t('Masih memproses…')}</span>}
       {message && <p role={message.ok ? 'status' : 'alert'} className={cn('text-xs', message.ok ? 'text-muted' : 'text-danger')} data-testid="ai-suggest-message">{message.text}</p>}

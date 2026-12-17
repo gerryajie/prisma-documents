@@ -44,8 +44,8 @@ export function orgRepo(db: Database = getDb()) {
       await db.transaction(async (tx) => {
         const [current] = await tx.select({ sourceKey: departments.sourceKey }).from(departments).where(and(eq(departments.tenantId, ctx.tenantId), eq(departments.id, id))).limit(1);
         if (!current) throw new NotFoundError(msg('departemen'));
-        // PRS-ARC-002 A4: names of departments mirrored from Prisma HR are changed there.
-        if (current.sourceKey) throw new DomainError(msg('Departemen ini berasal dari Prisma HR. Ubah namanya di Prisma HR.'));
+        // PRS-ARC-002 A4: names of departments mirrored from HebatAI HR are changed there.
+        if (current.sourceKey) throw new DomainError(msg('Departemen ini berasal dari HebatAI HR. Ubah namanya di HebatAI HR.'));
         const [row] = await tx.update(departments).set({ name: input.name }).where(and(eq(departments.tenantId, ctx.tenantId), eq(departments.id, id))).returning();
         if (!row) throw new NotFoundError(msg('departemen'));
         await audit(tx, ctx, 'department.update', 'org', id, { name: row.name });

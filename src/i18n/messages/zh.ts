@@ -771,6 +771,15 @@ const messages: Messages = {
   "Ciutkan menu samping": "收起侧边栏",
   "Akun ini masuk lewat Akun HebatAI. Gunakan tombol \"Masuk dengan Akun HebatAI\".": "此账户通过 HebatAI 账户登录。请使用“使用 HebatAI 账户登录”按钮。",
   "Password akun ini dikelola di Akun HebatAI.": "此账户的密码在 HebatAI 账户中管理。",
+  "Akun {app} Anda": "您的 {app} 账户",
+  "Password sementara {app} Anda": "您的 {app} 临时密码",
+  "Akun {app} Anda sudah dibuat. Masuk dengan email {email} dan password sementara di bawah.": "您的 {app} 账户已创建。请使用邮箱 {email} 和下方的临时密码登录。",
+  "Admin telah mereset password akun {app} Anda. Masuk dengan email {email} dan password sementara di bawah.": "管理员已重置您的 {app} 账户密码。请使用邮箱 {email} 和下方的临时密码登录。",
+  "Anda wajib mengganti password ini saat login pertama.": "首次登录时必须更改此密码。",
+  "Password sementara": "临时密码",
+  "Masuk ke {app}": "登录 {app}",
+  "Email ini dikirim otomatis oleh {app}. Jika Anda tidak mengenali email ini, hubungi admin perusahaan Anda.": "此邮件由 {app} 自动发送。如果您不认识此邮件，请联系公司管理员。",
+  "Password sementara sudah dikirim ke email {email}. Salinan di bawah hanya ditampilkan sekali sebagai cadangan. Pengguna wajib menggantinya saat login pertama.": "临时密码已发送至 {email}。下方副本仅作备用，只显示一次。用户首次登录时必须更改。",
 };
 
 export default messages;

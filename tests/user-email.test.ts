@@ -13,7 +13,7 @@ beforeEach(() => {
   fetchMock.mockResolvedValue(new Response('{"id":"email_1"}', { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
 });
-afterEach(() => { vi.unstubAllGlobals(); delete process.env.RESEND_API_KEY; delete process.env.EMAIL_FROM; });
+afterEach(() => { vi.unstubAllGlobals(); delete process.env.RESEND_API_KEY; delete process.env.EMAIL_FROM; delete process.env.POLPO_API_TOKEN; });
 
 describe('temporary password email', () => {
   it('is off without the key and sender', async () => {
@@ -43,6 +43,20 @@ describe('temporary password email', () => {
     expect(await emailTempPassword(t, mail('reset'))).toBeNull();
     fetchMock.mockRejectedValueOnce(new Error('network down'));
     expect(await sendEmail(tempPasswordEmail(t, mail()))).toBe(false);
+    quiet.mockRestore();
+  });
+
+  it('Polpo Mail: token as bearer, not kept in Sent; status partial counts as failed', async () => {
+    process.env.POLPO_API_TOKEN = 'pm_test';
+    fetchMock.mockResolvedValueOnce(new Response('{"message_id":"<1@x>","status":"sent","recipients":1}', { status: 202 }));
+    expect(await emailTempPassword(t, mail())).toBe('rina@example.test');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://polpomail.com/api/v1/messages/send');
+    expect(init.headers.authorization).toBe('Bearer pm_test');
+    expect(JSON.parse(init.body)).toMatchObject({ to: ['rina@example.test'], save_sent: false });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(new Response('{"message_id":"<2@x>","status":"partial","errors":["rina@example.test"]}', { status: 202 }));
+    expect(await emailTempPassword(t, mail())).toBeNull();
     quiet.mockRestore();
   });
 

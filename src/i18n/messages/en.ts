@@ -771,6 +771,15 @@ const messages: Messages = {
   "Ciutkan menu samping": "Collapse sidebar",
   "Akun ini masuk lewat Akun PCN. Gunakan tombol \"Masuk dengan Akun PCN\".": "This account signs in through PCN Account. Use the \"Sign in with PCN Account\" button.",
   "Password akun ini dikelola di Akun PCN.": "This account's password is managed in PCN Account.",
+  "Akun {app} Anda": "Your {app} account",
+  "Password sementara {app} Anda": "Your temporary {app} password",
+  "Akun {app} Anda sudah dibuat. Masuk dengan email {email} dan password sementara di bawah.": "Your {app} account has been created. Sign in with the email {email} and the temporary password below.",
+  "Admin telah mereset password akun {app} Anda. Masuk dengan email {email} dan password sementara di bawah.": "An admin has reset the password of your {app} account. Sign in with the email {email} and the temporary password below.",
+  "Anda wajib mengganti password ini saat login pertama.": "You must change this password the first time you sign in.",
+  "Password sementara": "Temporary password",
+  "Masuk ke {app}": "Sign in to {app}",
+  "Email ini dikirim otomatis oleh {app}. Jika Anda tidak mengenali email ini, hubungi admin perusahaan Anda.": "This email was sent automatically by {app}. If you do not recognise it, contact your company admin.",
+  "Password sementara sudah dikirim ke email {email}. Salinan di bawah hanya ditampilkan sekali sebagai cadangan. Pengguna wajib menggantinya saat login pertama.": "The temporary password has been sent to {email}. The copy below is shown only once, as a backup. The user must change it at first sign-in.",
 };
 
 export default messages;

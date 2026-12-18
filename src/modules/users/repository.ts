@@ -37,7 +37,7 @@ const isUniqueViolation = (err: unknown) => {
  */
 export function usersRepo(db: Database = getDb()) {
   async function getTarget(ctx: TenantContext, id: string) {
-    const [row] = await db.select({ id: users.id, role: users.role, isActive: users.isActive, name: users.name, pcnAccountId: users.pcnAccountId, departmentId: users.departmentId })
+    const [row] = await db.select({ id: users.id, role: users.role, isActive: users.isActive, name: users.name, email: users.email, pcnAccountId: users.pcnAccountId, departmentId: users.departmentId })
       .from(users).where(and(eq(users.tenantId, ctx.tenantId), eq(users.id, id))).limit(1);
     if (!row) throw new NotFoundError(msg('pengguna'));
     if (!canManageTarget(ctx, row)) {
@@ -148,7 +148,7 @@ export function usersRepo(db: Database = getDb()) {
         await tx.delete(sessions).where(eq(sessions.userId, id));
         await audit(tx, ctx, 'user.password_reset', 'user', id, { name: target.name });
       });
-      return { tempPassword };
+      return { tempPassword, email: target.email, name: target.name };
     },
   };
 }

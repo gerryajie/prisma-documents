@@ -13,14 +13,16 @@ import { changeDepartmentAction, changeRoleAction, createUserAction, resetPasswo
 import { ROLE_DESCRIPTION, type AssignableRole } from './schema';
 
 /** One-time display of a temporary password, with copy-to-clipboard. */
-export function TempPasswordPanel({ password, email, onClose }: { password: string; email?: string; onClose: () => void }) {
+export function TempPasswordPanel({ password, email, emailedTo, onClose }: { password: string; email?: string; emailedTo?: string | null; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const t = useT();
   const copy = async () => { await navigator.clipboard.writeText(password); setCopied(true); setTimeout(() => setCopied(false), 2000); };
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning">
-        {t('Password ini hanya ditampilkan sekali. Sampaikan secara langsung atau lewat kanal aman. Pengguna wajib menggantinya saat login pertama.')}
+        {emailedTo
+          ? t('Password sementara sudah dikirim ke email {email}. Salinan di bawah hanya ditampilkan sekali sebagai cadangan. Pengguna wajib menggantinya saat login pertama.', { email: emailedTo })
+          : t('Password ini hanya ditampilkan sekali. Sampaikan secara langsung atau lewat kanal aman. Pengguna wajib menggantinya saat login pertama.')}
       </div>
       {email && <p className="text-sm"><span className="text-muted">{t('Email login:')}</span> <span className="font-medium">{email}</span></p>}
       <div className="flex items-center gap-2">
@@ -75,14 +77,14 @@ export function AddUserButton({ roles, departments }: { roles: AssignableRole[];
       <DialogContent title={created ? t('Pengguna ditambahkan') : t('Tambah pengguna')}
         description={created ? undefined : t('Pengguna baru menerima password sementara yang wajib diganti saat login pertama.')}>
         {created?.tempPassword
-          ? <TempPasswordPanel password={created.tempPassword} email={created.email} onClose={() => change(false)} />
+          ? <TempPasswordPanel password={created.tempPassword} email={created.email} emailedTo={created.emailedTo} onClose={() => change(false)} />
           : <AddUserForm roles={roles} departments={departments} onCreated={setCreated} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-type Pending = { kind: 'deactivate' | 'reset' } | { kind: 'password'; password: string } | null;
+type Pending = { kind: 'deactivate' | 'reset' } | { kind: 'password'; password: string; emailedTo?: string | null } | null;
 
 /** Per-user actions: change role, reset password, deactivate/reactivate. Rendered only for users the actor may manage. */
 export function UserRowActions({ user, roles, departments, canResetPassword = true }: {
@@ -101,7 +103,7 @@ export function UserRowActions({ user, roles, departments, canResetPassword = tr
       report(await setActiveAction(user.id, false), t('{name} dinonaktifkan', { name: user.name })); setDialog(null);
     } else if (dialog?.kind === 'reset') {
       const res = await resetPasswordAction(user.id);
-      if (res.tempPassword) setDialog({ kind: 'password', password: res.tempPassword });
+      if (res.tempPassword) setDialog({ kind: 'password', password: res.tempPassword, emailedTo: res.emailedTo });
       else { report(res, ''); setDialog(null); }
     }
   });
@@ -147,7 +149,7 @@ export function UserRowActions({ user, roles, departments, canResetPassword = tr
       <Dialog open={dialog !== null} onOpenChange={(o) => { if (!o && !busy) setDialog(null); }}>
         {dialog?.kind === 'password' ? (
           <DialogContent title={t('Password sementara untuk {name}', { name: user.name })}>
-            <TempPasswordPanel password={dialog.password} onClose={() => setDialog(null)} />
+            <TempPasswordPanel password={dialog.password} emailedTo={dialog.emailedTo} onClose={() => setDialog(null)} />
           </DialogContent>
         ) : dialog && (
           <DialogContent title={dialog.kind === 'deactivate' ? t('Nonaktifkan {name}?', { name: user.name }) : t('Reset password {name}?', { name: user.name })}

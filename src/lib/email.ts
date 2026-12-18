@@ -1,11 +1,20 @@
 /**
- * Transactional email through Resend's HTTP API (no SDK). Off unless RESEND_API_KEY and EMAIL_FROM are set; the app
+ * Transactional email through the HTTP API of Polpo Mail or Resend (no SDK). Off unless POLPO_API_TOKEN, or
+ * RESEND_API_KEY and EMAIL_FROM, are set; the app
  * then keeps showing temporary passwords on screen only, as before. A failed send never fails the action: the result
  * says whether the message went out, and the screen keeps the password as a fallback.
  */
 const RESEND_URL = 'https://api.resend.com/emails';
+const POLPO_URL = 'https://polpomail.com/api/v1/messages/send';
 
-export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim());
+/** Polpo Mail: POLPO_API_TOKEN (a `pm_` token with the send scope). Resend: RESEND_API_KEY and EMAIL_FROM. */
+export function emailProvider(): 'polpo' | 'resend' | null {
+  if (process.env.POLPO_API_TOKEN?.trim()) return 'polpo';
+  if (process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()) return 'resend';
+  return null;
+}
+
+export const emailConfigured = () => emailProvider() !== null;
 
 export interface EmailContent {
   to: string;
@@ -49,23 +58,32 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
 
 /** Sends one message. Returns false (and logs the status, never the key or the content) when it did not go out. */
 export async function sendEmail(c: EmailContent): Promise<boolean> {
-  if (!emailConfigured()) return false;
+  const provider = emailProvider();
+  if (!provider) return false;
   const { html, text } = renderEmail(c);
+  const from = process.env.EMAIL_FROM?.trim();
   const replyTo = process.env.EMAIL_REPLY_TO?.trim();
+  // Polpo Mail sends from the token's mailbox (EMAIL_FROM is optional and must be that address or one of its
+  // aliases); save_sent false keeps these notices out of the mailbox's Sent folder.
+  const request = provider === 'polpo'
+    ? { url: POLPO_URL, key: process.env.POLPO_API_TOKEN!.trim(), body: { to: [c.to], subject: c.subject, html, text, save_sent: false, ...(from ? { from } : {}), ...(replyTo ? { reply_to: replyTo } : {}) } }
+    : { url: RESEND_URL, key: process.env.RESEND_API_KEY!.trim(), body: { from, to: [c.to], subject: c.subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) } };
   try {
-    const res = await fetch(RESEND_URL, {
+    const res = await fetch(request.url, {
       method: 'POST',
-      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM!.trim(), to: [c.to], subject: c.subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+      headers: { authorization: `Bearer ${request.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(request.body),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) {
-      console.error('[email] send failed', res.status, (await res.text().catch(() => '')).slice(0, 300));
+    const detail = await res.text().catch(() => '');
+    // Polpo answers 202 with status sent | partial | scheduled; with one recipient, anything but 'sent' failed.
+    if (!res.ok || (provider === 'polpo' && !/"status"\s*:\s*"sent"/.test(detail))) {
+      console.error(`[email] ${provider} send failed`, res.status, detail.slice(0, 300));
       return false;
     }
     return true;
   } catch (err) {
-    console.error('[email] send failed', err instanceof Error ? err.message : err);
+    console.error(`[email] ${provider} send failed`, err instanceof Error ? err.message : err);
     return false;
   }
 }

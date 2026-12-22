@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/form';
+import { Field, Input, PasswordInput } from '@/components/ui/form';
 import { useT } from '@/i18n/client';
 import { changePasswordAction, loginAction, registerAction, type FormState } from './actions';
 
@@ -22,7 +22,7 @@ export function LoginForm({ canRegister = true }: { canRegister?: boolean }) {
         {(p) => <Input {...p} name="email" type="email" autoComplete="email" autoFocus defaultValue={state.values?.email} />}
       </Field>
       <Field label={t('Password')} error={state.fieldErrors?.password} required>
-        {(p) => <Input {...p} name="password" type="password" autoComplete="current-password" />}
+        {(p) => <PasswordInput {...p} name="password" autoComplete="current-password" />}
       </Field>
       <Button type="submit" size="lg" className="w-full" loading={pending}>{t('Masuk')}</Button>
       {canRegister && <p className="text-center text-sm text-muted">{t('Belum punya akun?')} <Link href="/register" className="font-medium text-primary hover:underline">{t('Daftarkan organisasi')}</Link></p>}
@@ -40,7 +40,7 @@ export function RegisterForm({ needsCode = false }: { needsCode?: boolean }) {
       <Field label={t('Nama organisasi')} error={e.organization} required>{(p) => <Input {...p} name="organization" autoComplete="organization" autoFocus defaultValue={state.values?.organization} />}</Field>
       <Field label={t('Nama Anda')} error={e.name} required>{(p) => <Input {...p} name="name" autoComplete="name" defaultValue={state.values?.name} />}</Field>
       <Field label={t('Email kerja')} error={e.email} required>{(p) => <Input {...p} name="email" type="email" autoComplete="email" defaultValue={state.values?.email} />}</Field>
-      <Field label={t('Password')} hint={t('Minimal 10 karakter.')} error={e.password} required>{(p) => <Input {...p} name="password" type="password" autoComplete="new-password" />}</Field>
+      <Field label={t('Password')} hint={t('Minimal 10 karakter.')} error={e.password} required>{(p) => <PasswordInput {...p} name="password" autoComplete="new-password" />}</Field>
       {needsCode && <Field label={t('Kode pendaftaran')} hint={t('Kode dari tim penjualan Prisma.')} error={e.code} required>{(p) => <Input {...p} name="code" autoComplete="off" spellCheck={false} />}</Field>}
       <Button type="submit" size="lg" className="w-full" loading={pending}>{t('Buat akun')}</Button>
       <p className="text-center text-sm text-muted">{t('Sudah punya akun?')} <Link href="/login" className="font-medium text-primary hover:underline">{t('Masuk')}</Link></p>
@@ -55,9 +55,9 @@ export function ChangePasswordForm() {
   return (
     <form action={action} className="space-y-4" noValidate>
       <FormError message={state.error} />
-      <Field label={t('Password saat ini')} error={e.current} required>{(p) => <Input {...p} name="current" type="password" autoComplete="current-password" autoFocus />}</Field>
-      <Field label={t('Password baru')} hint={t('Minimal 10 karakter.')} error={e.next} required>{(p) => <Input {...p} name="next" type="password" autoComplete="new-password" />}</Field>
-      <Field label={t('Ulangi password baru')} error={e.confirm} required>{(p) => <Input {...p} name="confirm" type="password" autoComplete="new-password" />}</Field>
+      <Field label={t('Password saat ini')} error={e.current} required>{(p) => <PasswordInput {...p} name="current" autoComplete="current-password" autoFocus />}</Field>
+      <Field label={t('Password baru')} hint={t('Minimal 10 karakter.')} error={e.next} required>{(p) => <PasswordInput {...p} name="next" autoComplete="new-password" />}</Field>
+      <Field label={t('Ulangi password baru')} error={e.confirm} required>{(p) => <PasswordInput {...p} name="confirm" autoComplete="new-password" />}</Field>
       <Button type="submit" className="w-full" loading={pending}>{t('Simpan password')}</Button>
     </form>
   );

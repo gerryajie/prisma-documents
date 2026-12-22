@@ -780,6 +780,8 @@ const messages: Messages = {
   "Masuk ke {app}": "登录 {app}",
   "Email ini dikirim otomatis oleh {app}. Jika Anda tidak mengenali email ini, hubungi admin perusahaan Anda.": "此邮件由 {app} 自动发送。如果您不认识此邮件，请联系公司管理员。",
   "Password sementara sudah dikirim ke email {email}. Salinan di bawah hanya ditampilkan sekali sebagai cadangan. Pengguna wajib menggantinya saat login pertama.": "临时密码已发送至 {email}。下方副本仅作备用，只显示一次。用户首次登录时必须更改。",
+  'Tampilkan password': '显示密码',
+  'Sembunyikan password': '隐藏密码',
 };
 
 export default messages;

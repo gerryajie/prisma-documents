@@ -780,6 +780,8 @@ const messages: Messages = {
   "Masuk ke {app}": "Sign in to {app}",
   "Email ini dikirim otomatis oleh {app}. Jika Anda tidak mengenali email ini, hubungi admin perusahaan Anda.": "This email was sent automatically by {app}. If you do not recognise it, contact your company admin.",
   "Password sementara sudah dikirim ke email {email}. Salinan di bawah hanya ditampilkan sekali sebagai cadangan. Pengguna wajib menggantinya saat login pertama.": "The temporary password has been sent to {email}. The copy below is shown only once, as a backup. The user must change it at first sign-in.",
+  'Tampilkan password': 'Show password',
+  'Sembunyikan password': 'Hide password',
 };
 
 export default messages;

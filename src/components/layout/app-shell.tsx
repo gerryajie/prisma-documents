@@ -37,7 +37,7 @@ function SidebarNav({ role, badges = {}, collapsed = false, onNavigate }: { role
   const matches = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const current = NAV.flatMap((g) => g.items).map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
   return (
-    <nav aria-label={t('Navigasi utama')} className={cn('flex-1 overflow-y-auto overflow-x-hidden py-5', collapsed ? 'space-y-3 px-2' : 'space-y-6 px-3')}>
+    <nav aria-label={t('Navigasi utama')} className={cn('sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden py-5', collapsed ? 'space-y-3 px-2' : 'space-y-6 px-3')}>
       {NAV.map((group, index) => {
         const items = group.items.filter((i) => !i.roles || i.roles.includes(role));
         if (items.length === 0) return null;

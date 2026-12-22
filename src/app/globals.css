@@ -141,6 +141,25 @@
   .tabular { font-variant-numeric: tabular-nums; }
 }
 
+/* Scrollbars: thin and quiet (scrollbar-* inherit, so this covers the page, tables and dialogs). The dark sidebar gets
+   a translucent white thumb instead of the default grey bar, and its menu fades at the edges so a long menu (HR) reads
+   as scrollable instead of being cut off. */
+@layer base {
+  html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
+}
+.sidebar-scroll {
+  scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 20px), transparent 100%);
+}
+.sidebar-scroll:hover { scrollbar-color: rgb(255 255 255 / 0.34) transparent; }
+/* Browsers without scrollbar-color (Safari): the same look through the WebKit pseudo-elements. */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent) padding-box; border: 2px solid transparent; border-radius: 999px; }
+  .sidebar-scroll::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / 0.18); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
